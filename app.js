@@ -8,7 +8,7 @@ import {
   evaluateTransactionCheck,
   parseAlertLines,
   parseCsvText,
-} from "./engine.js?v=20261212-4";
+} from "./engine.js?v=20261212-5";
 
 const STORAGE_TX_KEY = "hsbc_live_plus_tx_v1";
 const STORAGE_CFG_KEY = "hsbc_cards_cfg_v2";
@@ -246,8 +246,8 @@ function renderAll() {
   const rpCfg = state.settings.cards.rupay;
 
   document.getElementById("appTitleHeader").textContent = hasBoth
-    ? "Cashback Tracker"
-    : `${cfg.name} Tracker`;
+    ? "HSBC Cards"
+    : cfg.name;
   document.getElementById("cardSwitcherEl").classList.toggle("hidden", !hasBoth);
   document.getElementById("addCardSelectWrap").classList.toggle("hidden", !hasBoth);
   document.getElementById("importCardSelectWrap").classList.toggle("hidden", !hasBoth);
@@ -341,7 +341,7 @@ function renderAll() {
     .join("");
 
   document.getElementById("headerCycleSub").textContent =
-    `${cfg.name} • Stmt ${ordinal(cfg.statementDay)} • ${summary.cycleStart} → ${summary.cycleEnd}`;
+    `Stmt ${ordinal(cfg.statementDay)} • 100% Local`;
   document.getElementById("daysLeftBadge").textContent = summary.daysLeft > 0
     ? `${summary.daysLeft}d left`
     : summary.isActiveCycle
