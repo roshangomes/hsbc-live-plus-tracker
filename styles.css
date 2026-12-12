@@ -139,6 +139,85 @@ html, body {
   flex-wrap: wrap;
 }
 
+.card-switcher {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: rgba(7, 11, 20, 0.72);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 4px;
+}
+
+.card-switch-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.card-switch-btn.active {
+  background: var(--surface-2);
+  border-color: rgba(52, 211, 153, 0.35);
+  color: var(--text);
+}
+
+.card-switch-btn.active.rupay-active {
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.switch-cap-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--muted);
+}
+
+.card-switch-btn.active .switch-cap-tag {
+  background: rgba(52, 211, 153, 0.16);
+  color: #6ee7b7;
+}
+
+.card-switch-btn.active.rupay-active .switch-cap-tag {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+}
+
+.combined-strip {
+  padding: 11px 14px;
+  gap: 5px;
+  background: rgba(15, 22, 37, 0.76);
+}
+
+.combined-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.combined-sub-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .cycle-select {
   flex: 1;
   min-width: 190px;
@@ -207,6 +286,14 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.cred-card-metal.is-rupay {
+  background:
+    radial-gradient(360px 180px at 90% 0%, rgba(56, 189, 248, 0.26), transparent 65%),
+    radial-gradient(280px 160px at 0% 100%, rgba(45, 212, 191, 0.18), transparent 60%),
+    linear-gradient(135deg, #132238 0%, #0b1322 55%, #162840 100%);
+  border-color: rgba(56, 189, 248, 0.28);
 }
 
 .cred-card-sheen {

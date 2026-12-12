@@ -1,6 +1,6 @@
 {
-  "name": "HSBC Live+ Cashback Tracker",
-  "short_name": "HSBC Live+",
+  "name": "HSBC Live+ & RuPay Tracker",
+  "short_name": "HSBC Cards",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#070b14",

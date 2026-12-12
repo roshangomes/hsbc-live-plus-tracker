@@ -1,28 +1,22 @@
-# HSBC Live+ 10% Cashback & MCC Tracker
+# HSBC Live+ & HSBC RuPay Cashback Tracker
 
-A privacy-first, mobile & iOS-ready web app to track **HSBC Live+ Credit Card** spends across your billing cycle, audit transactions against the **10% accelerated MCC whitelist**, and see exactly how much cashback room is left before the monthly cap.
+A privacy-first, mobile & iOS-ready web app to track both **HSBC Live+** and **HSBC RuPay Cashback** Credit Card spends across each card's billing cycle, audit transactions against the **10% accelerated MCC whitelist**, and see exactly how much cashback room is left.
 
 Runs **100% client-side in the browser** (`localStorage`) — zero backend, zero accounts, and zero financial data ever leaves your device.
 
+## Supported Cards & Default Caps
+
+- **HSBC Live+:** `10%` on Dining, Food Delivery & Groceries + `1.5%` base on other eligible retail/travel. Default cap: `₹1,200` (adjustable to `₹1,000` or custom in Settings, with choice of 10%-tier cap or combined total cap).
+- **HSBC RuPay Cashback:** `10%` on Dining, Food Delivery & Groceries + `1%` base on eligible UPI QR & retail spends. Default cap: `₹400` shared across 10% + 1% base cashback.
+- **Combined Overview:** Shows combined cashback room remaining across both cards (`₹1,600` total by default).
+
 ## Features
 
-- **Billing Cycle Tracking (Customizable Statement Day):** Set any statement generation day (`1`–`28`, e.g., `24th`) and monthly cap (`₹1,000` standard or `₹1,200` / custom).
-- **Cashback Room & Overflow Math:** Tracks 10% accelerated cashback up to your monthly cap, automatically rolls excess eligible spend into the 1.5% base rate, and calculates remaining spend room and daily budget left in the cycle.
-- **MCC & Merchant Checker:** Test any 4-digit MCC code (e.g. `5812`, `5411`, `5541`) or merchant name (e.g. `Swiggy`, `Blinkit`, `CRED`, `Amazon`) + optional amount to see whether it earns **10%**, **1.5%**, or **0% (Excluded)** and how much room remains afterward.
-- **Usage Breakdown & Top Merchants:** Visualizes spend across Dining & Food Delivery (10%), Groceries (10%), Base Retail & Travel (1.5%), and Excluded (0%).
-- **Easy Local Imports:**
-  - Add individual spends manually (with optional 4-digit MCC).
-  - Paste HSBC SMS / email alerts directly in the browser.
-  - Upload a bank/card CSV statement.
-  - 1-click **Load Sample Spends** to preview the tracker immediately.
+- **Per-Card Customizable Settings:** Set each card's own statement generation day (`1`–`28`), monthly cap, cap mode (`10% tier` vs `combined total`), base rate (`1.5%` vs `1%`), cardholder label, and last 4 digits.
+- **MCC & Merchant Checker:** Test any 4-digit MCC code (e.g. `5812`, `5411`, `5541`) or merchant name (`Swiggy`, `Blinkit`, `CRED`, `Amazon`) + optional amount against the active card's rules and remaining room.
+- **Usage Breakdown & Top Merchants:** Visualizes spend across Dining & Food Delivery (10%), Groceries (10%), Base Retail & UPI, and Excluded (0%).
+- **Easy Local Imports:** Add spends manually, paste HSBC SMS/email alerts (auto-detects `RuPay` or your RuPay last-4 digits), upload a CSV statement, or load sample spends for both cards.
 - **iOS Home Screen PWA:** Open in iPhone Safari → **Share → Add to Home Screen** for a full-screen iOS app experience.
-
-## Quick Start (GitHub Pages — Zero Setup for Users)
-
-1. Push this repository to GitHub.
-2. Open **Settings → Pages** in your GitHub repo.
-3. Under **Build and deployment**, select **Deploy from a branch** → `main` / `/ (root)` and save.
-4. Share the generated `https://<your-username>.github.io/<repo-name>/` URL — anyone can open it on desktop or iPhone Safari immediately.
 
 ## Run Locally
 

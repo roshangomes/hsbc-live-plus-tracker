@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#070b14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="HSBC Live+" />
-  <title>HSBC Live+ Cashback Tracker</title>
+  <meta name="apple-mobile-web-app-title" content="HSBC Cards" />
+  <title>HSBC Live+ &amp; RuPay Cashback Tracker</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="icon" href="./apple-touch-icon.png" type="image/png" />
@@ -23,7 +23,7 @@
         <div class="card-brand">
           <div class="hsbc-badge">HSBC</div>
           <div>
-            <h1>Live+ 10% Tracker</h1>
+            <h1>Cashback Tracker</h1>
             <p id="headerCycleSub" class="header-sub">100% local in browser • Statement 24th</p>
           </div>
         </div>
@@ -32,6 +32,18 @@
           <button id="openSettingsBtn" class="icon-pill" type="button">Settings</button>
           <button id="iosInstallBtn" class="icon-pill" type="button">iOS</button>
         </div>
+      </div>
+
+      <!-- Dual-Card Switcher -->
+      <div class="card-switcher" role="tablist" aria-label="Select HSBC Card">
+        <button type="button" class="card-switch-btn active" data-card-switch="live_plus">
+          <span>HSBC Live+</span>
+          <span id="switchCapLivePlus" class="switch-cap-tag">₹1,200</span>
+        </button>
+        <button type="button" class="card-switch-btn" data-card-switch="rupay">
+          <span>HSBC RuPay</span>
+          <span id="switchCapRupay" class="switch-cap-tag">₹400</span>
+        </button>
       </div>
 
       <div class="cycle-strip">
@@ -44,11 +56,11 @@
     <main class="ios-main">
       <!-- TAB 1: OVERVIEW -->
       <section id="tab-overview" class="tab-panel active" aria-label="Cashback Room and Usage">
-        <!-- Empty-state quick start banner (shown when 0 transactions) -->
+        <!-- Empty-state quick start banner -->
         <article id="welcomeCard" class="glass-card welcome-card hidden">
           <div>
-            <h2>Track your HSBC Live+ 10% Cashback</h2>
-            <p class="card-sub">Everything stays private in your browser's local storage — no account or backend required.</p>
+            <h2>Track your HSBC Live+ &amp; RuPay Cashback</h2>
+            <p class="card-sub">Everything stays private in your browser's local storage — track Live+ (₹1,200 cap) and RuPay (₹400 cap) separately.</p>
           </div>
           <div class="two-col">
             <button id="loadSampleBtn" class="btn-full" type="button">Load Sample Spends</button>
@@ -56,15 +68,27 @@
           </div>
         </article>
 
+        <!-- Combined Two-Card Summary Strip -->
+        <article class="glass-card combined-strip">
+          <div class="combined-head">
+            <span class="kpi-label">Combined HSBC Cashback Room</span>
+            <strong id="combinedRoomSummary" class="good">₹1,600 left</strong>
+          </div>
+          <div class="combined-sub-row">
+            <span id="combinedLivePlusSub">Live+: ₹0 / ₹1,200</span>
+            <span id="combinedRupaySub">RuPay: ₹0 / ₹400</span>
+          </div>
+        </article>
+
         <!-- Metallic Credit Card Representation -->
-        <article class="cred-card-metal" aria-label="HSBC Live+ Credit Card">
+        <article id="metalCardEl" class="cred-card-metal" aria-label="Selected HSBC Credit Card">
           <div class="cred-card-sheen" aria-hidden="true"></div>
           <div class="cred-card-top">
             <div class="cred-card-issuer">
               <span class="cred-hex">◆</span>
-              <span>HSBC <strong>LIVE+</strong></span>
+              <span id="cardNameDisplay">HSBC <strong>LIVE+</strong></span>
             </div>
-            <span class="cred-card-tag">10% ACCELERATED</span>
+            <span id="cardTagDisplay" class="cred-card-tag">10% ACCELERATED</span>
           </div>
           <div class="cred-card-mid">
             <div class="cred-emv-chip" aria-hidden="true"></div>
@@ -86,7 +110,7 @@
         <article class="glass-card hero-card">
           <div class="hero-top">
             <div>
-              <span class="eyebrow">10% Cashback Room Left</span>
+              <span id="roomEyebrow" class="eyebrow">10% Cashback Room Left</span>
               <div id="roomLeftHero" class="hero-amount">₹1,200</div>
               <div id="spendRoomSub" class="hero-sub">₹12,000 eligible spend room left before cap</div>
             </div>
@@ -109,7 +133,7 @@
               <strong id="earned10Val" class="stat-v good">₹0</strong>
             </div>
             <div>
-              <span class="stat-k">1.5% Base</span>
+              <span id="earnedBaseLabel" class="stat-k">1.5% Base</span>
               <strong id="earnedBaseVal" class="stat-v accent">₹0</strong>
             </div>
             <div>
@@ -136,9 +160,9 @@
             <span id="kpiEligibleCount" class="kpi-sub">0 valid MCC txns</span>
           </div>
           <div class="glass-card kpi-box">
-            <span class="kpi-label">1.5% Base Spend</span>
+            <span id="kpiBaseLabel" class="kpi-label">1.5% Base Spend</span>
             <strong id="kpiBaseSpend" class="kpi-val accent">₹0</strong>
-            <span class="kpi-sub">Apparel, travel, retail</span>
+            <span id="kpiBaseSub" class="kpi-sub">Apparel, travel, retail</span>
           </div>
           <div class="glass-card kpi-box warn-border">
             <span class="kpi-label">0% Excluded Spend</span>
@@ -159,7 +183,7 @@
         <!-- Top Merchants -->
         <article class="glass-card">
           <div class="section-head">
-            <h2>Top HSBC Merchants</h2>
+            <h2>Top Merchants</h2>
             <button id="seeAllSpendsBtn" class="text-link" type="button">All Spends →</button>
           </div>
           <div id="topMerchantsList" class="merchant-rank-list"></div>
@@ -172,7 +196,7 @@
           <div class="section-head">
             <div>
               <h2>Check Transaction / MCC</h2>
-              <p class="card-sub">Run any MCC code or merchant through HSBC Live+ valid 10% MCC rules</p>
+              <p id="checkerSub" class="card-sub">Checking against HSBC Live+ valid 10% MCC rules</p>
             </div>
           </div>
 
@@ -202,7 +226,7 @@
           <div class="section-head">
             <div>
               <h2>Valid &amp; Excluded MCC Directory</h2>
-              <p class="card-sub">Complete HSBC Live+ MCC whitelist &amp; exclusions</p>
+              <p class="card-sub">HSBC Live+ &amp; RuPay MCC whitelist &amp; exclusions</p>
             </div>
           </div>
           <input id="mccDirectoryFilter" type="search" placeholder="Filter MCC code or category (e.g. 5411, bakery, fuel)..." />
@@ -212,7 +236,7 @@
             <div id="dirValidMccs" class="mcc-grid"></div>
           </div>
           <div class="mcc-group">
-            <h3 class="mcc-group-title accent">• 1.5% Base Cashback MCCs</h3>
+            <h3 id="dirBaseTitle" class="mcc-group-title accent">• Base Cashback MCCs</h3>
             <div id="dirBaseMccs" class="mcc-grid"></div>
           </div>
           <div class="mcc-group">
@@ -228,7 +252,7 @@
         <article class="glass-card">
           <div class="section-head">
             <div>
-              <h2>Card Transactions Audit</h2>
+              <h2 id="spendsHeading">Card Transactions Audit</h2>
               <p class="card-sub">Tap any transaction to verify/override MCC or delete</p>
             </div>
             <button id="exportCsvBtn" class="text-link" type="button">Export CSV</button>
@@ -237,7 +261,7 @@
           <div class="filter-pills">
             <button type="button" class="filter-pill active" data-tier-filter="all">All</button>
             <button type="button" class="filter-pill" data-tier-filter="10pct">10% Valid</button>
-            <button type="button" class="filter-pill" data-tier-filter="1.5pct">1.5% Base</button>
+            <button type="button" id="filterBasePill" class="filter-pill" data-tier-filter="base">1.5% Base</button>
             <button type="button" class="filter-pill" data-tier-filter="excluded">0% Excluded</button>
           </div>
 
@@ -273,10 +297,17 @@
   <div id="addSpendModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="addSpendTitle">
     <div class="sheet">
       <div class="sheet-header">
-        <h3 id="addSpendTitle">Add HSBC Live+ Spend</h3>
+        <h3 id="addSpendTitle">Add HSBC Spend</h3>
         <button type="button" class="close-btn" data-close-sheet="addSpendModal">&times;</button>
       </div>
       <form id="addSpendForm" class="sheet-form">
+        <label>
+          Card
+          <select name="cardId">
+            <option value="live_plus">HSBC Live+ (₹1,200 cap)</option>
+            <option value="rupay">HSBC RuPay Cashback (₹400 cap)</option>
+          </select>
+        </label>
         <label>
           Merchant / Shop
           <input name="merchant" type="text" placeholder="e.g. Swiggy, Blinkit, Starbucks" required />
@@ -298,7 +329,7 @@
               <option value="">Auto-detect</option>
               <option value="Food & Dining">Food &amp; Dining (10%)</option>
               <option value="Groceries">Groceries (10%)</option>
-              <option value="Shopping">Shopping (1.5%)</option>
+              <option value="Shopping">Shopping (Base)</option>
               <option value="Bills & Utilities">Bills &amp; Utilities</option>
               <option value="Health">Health</option>
               <option value="Other">Other</option>
@@ -327,8 +358,15 @@
       </div>
       <div class="sheet-form">
         <label>
+          Default Card (auto-detects "RuPay" or RuPay last-4 if mentioned)
+          <select id="importCardSelect">
+            <option value="live_plus">HSBC Live+</option>
+            <option value="rupay">HSBC RuPay</option>
+          </select>
+        </label>
+        <label>
           Paste HSBC SMS / Email Alerts (1 per line)
-          <textarea id="smsPasteInput" rows="4" placeholder="e.g. Your HSBC Credit Card xx1234 was used for INR 485.00 at SWIGGY on 05/12/26."></textarea>
+          <textarea id="smsPasteInput" rows="4" placeholder="e.g. Your HSBC RuPay Credit Card xx5678 was used for INR 485.00 at SWIGGY on 05/12/26."></textarea>
         </label>
         <button id="importSmsBtn" type="button" class="btn-full">Parse &amp; Import Alerts</button>
 
@@ -351,19 +389,43 @@
         <button type="button" class="close-btn" data-close-sheet="settingsModal">&times;</button>
       </div>
       <form id="settingsForm" class="sheet-form">
+        <label>
+          Editing Settings For
+          <select name="editCardId" id="settingsCardSelect">
+            <option value="live_plus">HSBC Live+</option>
+            <option value="rupay">HSBC RuPay Cashback</option>
+          </select>
+        </label>
         <div class="two-col">
           <label>
             Statement Day (1–28)
             <input name="statementDay" type="number" min="1" max="28" required />
           </label>
           <label>
-            10% Cashback Cap (₹)
+            Monthly Cap (₹)
             <input name="monthlyCap" type="number" min="100" step="50" required />
           </label>
         </div>
         <div class="quick-chips">
-          <button type="button" class="chip" data-cap-preset="1000">Standard ₹1,000 Cap</button>
-          <button type="button" class="chip" data-cap-preset="1200">₹1,200 Cap</button>
+          <button type="button" class="chip" data-cap-preset="1200">Live+ ₹1,200</button>
+          <button type="button" class="chip" data-cap-preset="1000">Live+ ₹1,000</button>
+          <button type="button" class="chip" data-cap-preset="400">RuPay ₹400</button>
+        </div>
+        <div class="two-col">
+          <label>
+            Cap Applies To
+            <select name="capScope">
+              <option value="accelerated">10% Tier Cap (overflow earns base)</option>
+              <option value="total">Combined Total Cap (all cashback)</option>
+            </select>
+          </label>
+          <label>
+            Base Cashback Rate
+            <select name="baseRate">
+              <option value="0.015">1.5% Base (Live+)</option>
+              <option value="0.01">1.0% Base (RuPay UPI)</option>
+            </select>
+          </label>
         </div>
         <div class="two-col">
           <label>
@@ -375,7 +437,7 @@
             <input name="cardLast4" type="text" inputmode="numeric" maxlength="4" placeholder="1234" />
           </label>
         </div>
-        <button type="submit" class="btn-full">Save Settings</button>
+        <button type="submit" class="btn-full">Save Card Settings</button>
         <div class="two-col">
           <button type="button" id="settingsSampleBtn" class="btn-secondary">Load Sample Data</button>
           <button type="button" id="clearAllDataBtn" class="btn-danger">Clear All Data</button>
@@ -395,11 +457,18 @@
         <input type="hidden" name="tx_id" />
         <div id="overrideTxSummary" class="override-summary"></div>
         <label>
+          Card
+          <select name="cardId">
+            <option value="live_plus">HSBC Live+</option>
+            <option value="rupay">HSBC RuPay</option>
+          </select>
+        </label>
+        <label>
           Eligibility Tier
           <select name="overrideTier">
             <option value="">Auto (from MCC / merchant)</option>
             <option value="10pct">Force 10% Valid</option>
-            <option value="1.5pct">Force 1.5% Base</option>
+            <option value="base">Force Base Rate</option>
             <option value="excluded">Force 0% Excluded</option>
           </select>
         </label>
@@ -415,7 +484,7 @@
         </div>
         <div class="two-col">
           <button type="button" id="resetOverrideBtn" class="btn-secondary">Reset Auto</button>
-          <button type="submit" class="btn-full">Save MCC</button>
+          <button type="submit" class="btn-full">Save Changes</button>
         </div>
         <button type="button" id="deleteTxBtn" class="btn-danger">Delete Transaction</button>
       </form>

@@ -1,7 +1,34 @@
 /**
- * HSBC Live+ (India) Cashback, MCC Eligibility, Statement Cycle & Import Engine.
+ * HSBC Live+ & HSBC RuPay Cashback (India) MCC Eligibility, Statement Cycle & Import Engine.
  * Pure ES module — runs 100% locally in the browser (and under Node for tests).
  */
+
+export const CARD_DEFAULTS = {
+  live_plus: {
+    id: "live_plus",
+    name: "HSBC Live+",
+    shortName: "Live+",
+    network: "VISA",
+    statementDay: 24,
+    monthlyCap: 1200,
+    baseRate: 0.015,
+    capScope: "accelerated",
+    cardHolder: "CARDHOLDER",
+    cardLast4: "1234",
+  },
+  rupay: {
+    id: "rupay",
+    name: "HSBC RuPay",
+    shortName: "RuPay",
+    network: "RuPay",
+    statementDay: 24,
+    monthlyCap: 400,
+    baseRate: 0.01,
+    capScope: "total",
+    cardHolder: "CARDHOLDER",
+    cardLast4: "5678",
+  },
+};
 
 export const HSBC_VALID_10PCT_MCCS = {
   "5811": { label: "Caterers", bucket: "Dining & Food Delivery" },
@@ -55,7 +82,7 @@ export const HSBC_BASE_MCCS = {
   "4511": "Airlines & Air Carriers",
   "5912": "Drug Stores & Pharmacies",
   "8021": "Dentists & Orthodontists",
-  "5999": "Misc. & Specialty Retail",
+  "5999": "Misc. & Specialty Retail / UPI QR",
 };
 
 const MERCHANT_MCC_RULES = [
@@ -127,33 +154,33 @@ const MERCHANT_MCC_RULES = [
   },
   {
     pattern: /\b(snitch|myntra|ajio|zara|h&m|uniqlo|nykaa|westside|trends|pantaloons)\b/i,
-    tier: "1.5pct",
+    tier: "base",
     mcc: "5651",
-    reason: "Apparel & Fashion Retail (1.5% Base)",
+    reason: "Apparel & Fashion Retail",
   },
   {
     pattern: /\b(bookmyshow|pvr|inox|miraj|cinepolis|district)\b/i,
-    tier: "1.5pct",
+    tier: "base",
     mcc: "7832",
-    reason: "Movies & Live Events (MCC 7832/7922 — 1.5% Base)",
+    reason: "Movies & Live Events (MCC 7832/7922)",
   },
   {
     pattern: /\b(cleartrip|makemytrip|goibibo|irctc|redbus|indigo|air india|uber|ola|rapido)\b/i,
-    tier: "1.5pct",
+    tier: "base",
     mcc: "4722",
-    reason: "Travel & Transit (MCC 4722 — 1.5% Base)",
+    reason: "Travel & Transit (MCC 4722)",
   },
   {
     pattern: /\b(flipkart|amazon|meesho|croma|reliance digital|apple)\b/i,
-    tier: "1.5pct",
+    tier: "base",
     mcc: "5311",
-    reason: "General E-Commerce / Retail (MCC 5311 — 1.5% Base)",
+    reason: "General E-Commerce / Retail (MCC 5311)",
   },
   {
     pattern: /\b(apollo|pharmeasy|1mg|netmeds|clinic)\b/i,
-    tier: "1.5pct",
+    tier: "base",
     mcc: "5912",
-    reason: "Pharmacy / Healthcare (1.5% Base)",
+    reason: "Pharmacy / Healthcare",
   },
   {
     pattern: /\bhospital\b/i,
@@ -169,6 +196,18 @@ function round2(n) {
 
 function pad2(n) {
   return String(n).padStart(2, "0");
+}
+
+export function formatBasePctLabel(baseRate = 0.015) {
+  const pct = round2(Number(baseRate) * 100);
+  return `${pct}%`;
+}
+
+export function normalizeTier(tier) {
+  if (tier === "1.5pct" || tier === "1pct" || tier === "base") return "base";
+  if (tier === "10pct") return "10pct";
+  if (tier === "excluded") return "excluded";
+  return "";
 }
 
 export function formatIsoDate(dt) {
@@ -195,13 +234,6 @@ function addDays(dt, days) {
   return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + days);
 }
 
-/**
- * Compute inclusive [cycleStart, cycleEnd] for a given transaction date and statement day (1-28).
- * Example (statementDay = 24):
- *   2026-12-12 -> [2026-11-25, 2026-12-24]
- *   2026-11-24 -> [2026-10-25, 2026-11-24]
- *   2026-11-25 -> [2026-11-25, 2026-12-24]
- */
 export function statementCycleForDate(txDateInput, statementDay = 24) {
   const dt = typeof txDateInput === "string" ? parseIsoDate(txDateInput) : txDateInput;
   if (!dt) throw new Error(`Invalid date: ${txDateInput}`);
@@ -240,8 +272,9 @@ export function cycleBoundsFromKey(cycleKey, statementDay = 24) {
   return statementCycleForDate(clampDate(yr, mo, stmtDay), stmtDay);
 }
 
-export function checkMccValidity(mcc) {
+export function checkMccValidity(mcc, baseRate = 0.015) {
   const code = String(mcc || "").replace(/\D/g, "").slice(0, 4);
+  const baseLabel = formatBasePctLabel(baseRate);
   if (code && HSBC_VALID_10PCT_MCCS[code]) {
     const meta = HSBC_VALID_10PCT_MCCS[code];
     return {
@@ -270,26 +303,27 @@ export function checkMccValidity(mcc) {
     const label = HSBC_BASE_MCCS[code];
     return {
       mcc: code,
-      tier: "1.5pct",
-      rate: 0.015,
+      tier: "base",
+      rate: baseRate,
       isValid10Pct: false,
       mccLabel: label,
-      mccBucket: "Base Retail & Travel (1.5%)",
-      reason: `Base 1.5% MCC ${code} — ${label} (not in 10% Dining/Grocery whitelist)`,
+      mccBucket: `Base Retail & UPI (${baseLabel})`,
+      reason: `Base ${baseLabel} MCC ${code} — ${label} (not in 10% Dining/Grocery whitelist)`,
     };
   }
   return {
     mcc: code || "5999",
-    tier: "1.5pct",
-    rate: 0.015,
+    tier: "base",
+    rate: baseRate,
     isValid10Pct: false,
-    mccLabel: "Other Retail / Service MCC",
-    mccBucket: "Base Retail & Travel (1.5%)",
-    reason: `MCC ${code || "5999"} is not on the 10% whitelist or excluded list (earns 1.5% base)`,
+    mccLabel: "Other Retail / Service / UPI MCC",
+    mccBucket: `Base Retail & UPI (${baseLabel})`,
+    reason: `MCC ${code || "5999"} is not on the 10% whitelist or excluded list (earns ${baseLabel} base)`,
   };
 }
 
-function mccMetaForCode(code) {
+function mccMetaForCode(code, baseRate = 0.015) {
+  const baseLabel = formatBasePctLabel(baseRate);
   if (HSBC_VALID_10PCT_MCCS[code]) {
     return {
       label: HSBC_VALID_10PCT_MCCS[code].label,
@@ -300,9 +334,9 @@ function mccMetaForCode(code) {
     return { label: HSBC_EXCLUDED_MCCS[code], bucket: "Excluded (0%)" };
   }
   if (HSBC_BASE_MCCS[code]) {
-    return { label: HSBC_BASE_MCCS[code], bucket: "Base Retail & Travel (1.5%)" };
+    return { label: HSBC_BASE_MCCS[code], bucket: `Base Retail & UPI (${baseLabel})` };
   }
-  return { label: "Custom / General Retail MCC", bucket: "Base Retail & Travel (1.5%)" };
+  return { label: "Custom / General Retail / UPI MCC", bucket: `Base Retail & UPI (${baseLabel})` };
 }
 
 export function classifyTransaction({
@@ -311,12 +345,14 @@ export function classifyTransaction({
   rawText = "",
   overrideTier = "",
   overrideMcc = "",
+  baseRate = 0.015,
 } = {}) {
   const cleanMcc = String(overrideMcc || "").replace(/\D/g, "").slice(0, 4);
-  const cleanTier = String(overrideTier || "").trim();
+  const cleanTier = normalizeTier(overrideTier);
+  const baseLabel = formatBasePctLabel(baseRate);
 
-  if (cleanMcc && !["10pct", "1.5pct", "excluded"].includes(cleanTier)) {
-    const checked = checkMccValidity(cleanMcc);
+  if (cleanMcc && !cleanTier) {
+    const checked = checkMccValidity(cleanMcc, baseRate);
     return {
       ...checked,
       mccInferred: false,
@@ -325,16 +361,16 @@ export function classifyTransaction({
   }
 
   const combined = `${merchant} ${rawText.slice(0, 280)}`.trim();
-  let inferredTier = "1.5pct";
+  let inferredTier = "base";
   let inferredMcc = "5999";
-  let reason = "General Retail (1.5% Base)";
+  let reason = `General Retail / UPI (${baseLabel} Base)`;
   let matched = false;
 
   for (const rule of MERCHANT_MCC_RULES) {
     if (rule.pattern.test(combined)) {
       inferredTier = rule.tier;
       inferredMcc = rule.mcc;
-      reason = rule.reason;
+      reason = rule.tier === "base" ? `${rule.reason} (${baseLabel} Base)` : rule.reason;
       matched = true;
       break;
     }
@@ -354,25 +390,23 @@ export function classifyTransaction({
       inferredMcc = "7399";
       reason = `${category} — typically excluded or non-10% (verify MCC)`;
     } else if (category === "Health") {
-      inferredTier = "1.5pct";
+      inferredTier = "base";
       inferredMcc = "5912";
-      reason = "Healthcare / Pharmacy (1.5% Base)";
+      reason = `Healthcare / Pharmacy (${baseLabel} Base)`;
     }
   }
 
-  const effTier = ["10pct", "1.5pct", "excluded"].includes(cleanTier)
-    ? cleanTier
-    : inferredTier;
+  const effTier = cleanTier || inferredTier;
   let effMcc = cleanMcc || inferredMcc;
-  let meta = mccMetaForCode(effMcc);
+  let meta = mccMetaForCode(effMcc, baseRate);
 
-  if (["10pct", "1.5pct", "excluded"].includes(cleanTier)) {
+  if (cleanTier) {
     if (effTier === "10pct" && !cleanMcc && !HSBC_VALID_10PCT_MCCS[effMcc]) {
       effMcc = "5812";
-      meta = mccMetaForCode(effMcc);
+      meta = mccMetaForCode(effMcc, baseRate);
     } else if (effTier === "excluded" && !cleanMcc && !HSBC_EXCLUDED_MCCS[effMcc]) {
       effMcc = "7399";
-      meta = mccMetaForCode(effMcc);
+      meta = mccMetaForCode(effMcc, baseRate);
     }
     reason = `Manually verified (${meta.label})`;
   }
@@ -380,15 +414,15 @@ export function classifyTransaction({
   let bucket = meta.bucket;
   if (effTier === "10pct" && bucket !== "Dining & Food Delivery" && bucket !== "Groceries") {
     bucket = "Dining & Food Delivery";
-  } else if (effTier === "1.5pct") {
-    bucket = "Base Retail & Travel (1.5%)";
+  } else if (effTier === "base") {
+    bucket = `Base Retail & UPI (${baseLabel})`;
   } else if (effTier === "excluded") {
     bucket = "Excluded (0%)";
   }
 
   return {
     tier: effTier,
-    rate: effTier === "10pct" ? 0.1 : effTier === "1.5pct" ? 0.015 : 0,
+    rate: effTier === "10pct" ? 0.1 : effTier === "base" ? baseRate : 0,
     mcc: effMcc,
     mccLabel: meta.label,
     mccBucket: bucket,
@@ -408,22 +442,29 @@ function fmtShortCycle(startDt, endDt, isCurrent) {
 export function computeCycleSummary(
   transactions,
   {
+    cardId = "live_plus",
     referenceDate = new Date(),
-    statementDay = 24,
-    monthlyCap = 1200,
+    statementDay,
+    monthlyCap,
+    baseRate,
+    capScope,
     selectedCycle = "",
   } = {}
 ) {
+  const defaults = CARD_DEFAULTS[cardId] || CARD_DEFAULTS.live_plus;
+  const effStmtDay = Math.min(28, Math.max(1, Number(statementDay ?? defaults.statementDay) || 24));
+  const effCap = Math.max(1, Number(monthlyCap ?? defaults.monthlyCap) || 1200);
+  const effBaseRate = Number(baseRate ?? defaults.baseRate) || 0.015;
+  const effCapScope = capScope === "total" || capScope === "accelerated" ? capScope : defaults.capScope;
+  const baseLabel = formatBasePctLabel(effBaseRate);
+  const baseBucketKey = `Base Retail & UPI (${baseLabel})`;
+
   const today =
     typeof referenceDate === "string"
       ? parseIsoDate(referenceDate)
       : new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
-  const stmtDay = Math.min(28, Math.max(1, Number(statementDay) || 24));
-  const cap = Math.max(1, Number(monthlyCap) || 1200);
-  const curCycle = statementCycleForDate(today, stmtDay);
-
-  const selBounds =
-    (selectedCycle && cycleBoundsFromKey(selectedCycle, stmtDay)) || curCycle;
+  const curCycle = statementCycleForDate(today, effStmtDay);
+  const selBounds = (selectedCycle && cycleBoundsFromKey(selectedCycle, effStmtDay)) || curCycle;
   const activeKey = selBounds.cycleKey;
 
   const cyclesMeta = {
@@ -438,12 +479,13 @@ export function computeCycleSummary(
   };
 
   const validTxs = [...(transactions || [])]
+    .filter((t) => (t.cardId || "live_plus") === cardId)
     .filter((t) => parseIsoDate(t.txDate) && Number(t.amount) > 0)
     .sort((a, b) => (a.txDate < b.txDate ? -1 : a.txDate > b.txDate ? 1 : Number(a.id) - Number(b.id)));
 
   const cycleTxs = [];
   for (const tx of validTxs) {
-    const c = statementCycleForDate(tx.txDate, stmtDay);
+    const c = statementCycleForDate(tx.txDate, effStmtDay);
     if (!cyclesMeta[c.cycleKey]) {
       cyclesMeta[c.cycleKey] = {
         cycle: c.cycleKey,
@@ -462,19 +504,20 @@ export function computeCycleSummary(
     }
   }
 
-  const max10PctSpendCap = round2(cap * 10);
+  const max10PctSpendCap = round2(effCap * 10);
   let running10PctSpend = 0;
+  let runningTotalCashback = 0;
   let totalSpend = 0;
   let eligible10PctSpend = 0;
   let baseOnlySpend = 0;
   let excludedSpend = 0;
-  let raw10PctCashback = 0;
-  let baseCashback = 0;
+  let earned10PctCashback = 0;
+  let earnedBaseCashback = 0;
 
   const bucketStats = {
     "Dining & Food Delivery": { bucket: "Dining & Food Delivery", tier: "10pct", spend: 0, count: 0, cashback: 0 },
     Groceries: { bucket: "Groceries", tier: "10pct", spend: 0, count: 0, cashback: 0 },
-    "Base Retail & Travel (1.5%)": { bucket: "Base Retail & Travel (1.5%)", tier: "1.5pct", spend: 0, count: 0, cashback: 0 },
+    [baseBucketKey]: { bucket: baseBucketKey, tier: "base", spend: 0, count: 0, cashback: 0 },
     "Excluded (0%)": { bucket: "Excluded (0%)", tier: "excluded", spend: 0, count: 0, cashback: 0 },
   };
   const merchantStats = {};
@@ -489,32 +532,58 @@ export function computeCycleSummary(
       rawText: tx.rawText || tx.notes || "",
       overrideTier: tx.overrideTier || "",
       overrideMcc: tx.overrideMcc || "",
+      baseRate: effBaseRate,
     });
 
     let rowCb = 0;
-    if (info.tier === "10pct") {
-      eligible10PctSpend = round2(eligible10PctSpend + amt);
-      const roomSpend = Math.max(0, max10PctSpendCap - running10PctSpend);
-      const part10 = Math.min(amt, roomSpend);
-      const partBase = Math.max(0, amt - part10);
-      running10PctSpend = round2(running10PctSpend + amt);
-      rowCb = round2(part10 * 0.1 + partBase * 0.015);
-      raw10PctCashback = round2(raw10PctCashback + part10 * 0.1);
-      baseCashback = round2(baseCashback + partBase * 0.015);
-    } else if (info.tier === "1.5pct") {
-      baseOnlySpend = round2(baseOnlySpend + amt);
-      rowCb = round2(amt * 0.015);
-      baseCashback = round2(baseCashback + rowCb);
+    if (effCapScope === "total") {
+      // Shared cap across 10% + base cashback (e.g. HSBC RuPay ₹400 shared cap)
+      const remainingCb = Math.max(0, round2(effCap - runningTotalCashback));
+      if (info.tier === "10pct") {
+        eligible10PctSpend = round2(eligible10PctSpend + amt);
+        const rawCb = round2(amt * 0.1);
+        rowCb = round2(Math.min(rawCb, remainingCb));
+        earned10PctCashback = round2(earned10PctCashback + rowCb);
+        runningTotalCashback = round2(runningTotalCashback + rowCb);
+      } else if (info.tier === "base") {
+        baseOnlySpend = round2(baseOnlySpend + amt);
+        const rawCb = round2(amt * effBaseRate);
+        rowCb = round2(Math.min(rawCb, remainingCb));
+        earnedBaseCashback = round2(earnedBaseCashback + rowCb);
+        runningTotalCashback = round2(runningTotalCashback + rowCb);
+      } else {
+        excludedSpend = round2(excludedSpend + amt);
+      }
     } else {
-      excludedSpend = round2(excludedSpend + amt);
+      // Accelerated 10% cap, overflow & base retail earn effBaseRate (e.g. HSBC Live+ ₹1,200 10% cap)
+      if (info.tier === "10pct") {
+        eligible10PctSpend = round2(eligible10PctSpend + amt);
+        const roomSpend = Math.max(0, max10PctSpendCap - running10PctSpend);
+        const part10 = Math.min(amt, roomSpend);
+        const partBase = Math.max(0, amt - part10);
+        running10PctSpend = round2(running10PctSpend + amt);
+        const cb10 = round2(part10 * 0.1);
+        const cbBase = round2(partBase * effBaseRate);
+        rowCb = round2(cb10 + cbBase);
+        earned10PctCashback = round2(earned10PctCashback + cb10);
+        earnedBaseCashback = round2(earnedBaseCashback + cbBase);
+        runningTotalCashback = round2(runningTotalCashback + rowCb);
+      } else if (info.tier === "base") {
+        baseOnlySpend = round2(baseOnlySpend + amt);
+        rowCb = round2(amt * effBaseRate);
+        earnedBaseCashback = round2(earnedBaseCashback + rowCb);
+        runningTotalCashback = round2(runningTotalCashback + rowCb);
+      } else {
+        excludedSpend = round2(excludedSpend + amt);
+      }
     }
 
     const bKey = bucketStats[info.mccBucket]
       ? info.mccBucket
       : info.tier === "10pct"
       ? "Dining & Food Delivery"
-      : info.tier === "1.5pct"
-      ? "Base Retail & Travel (1.5%)"
+      : info.tier === "base"
+      ? baseBucketKey
       : "Excluded (0%)";
     bucketStats[bKey].spend = round2(bucketStats[bKey].spend + amt);
     bucketStats[bKey].count += 1;
@@ -536,6 +605,7 @@ export function computeCycleSummary(
 
     audited.push({
       ...tx,
+      cardId,
       amount: amt,
       tier: info.tier,
       mcc: info.mcc,
@@ -545,21 +615,24 @@ export function computeCycleSummary(
       reason: info.reason,
       estimatedCashback: rowCb,
       isValid10Pct: info.isValid10Pct,
-      overridden: Boolean((tx.overrideTier || "").trim() || (tx.overrideMcc || "").trim()),
+      overridden: Boolean(normalizeTier(tx.overrideTier) || (tx.overrideMcc || "").trim()),
     });
   }
 
   audited.reverse();
-  const capped10PctCashback = round2(Math.min(cap, raw10PctCashback));
-  const cashbackRoomLeft = round2(Math.max(0, cap - capped10PctCashback));
+  const capped10PctCashback =
+    effCapScope === "total" ? earned10PctCashback : round2(Math.min(effCap, earned10PctCashback));
+  const totalEstimatedCashback = round2(capped10PctCashback + earnedBaseCashback);
+  const meterUsed = effCapScope === "total" ? totalEstimatedCashback : capped10PctCashback;
+  const cashbackRoomLeft = round2(Math.max(0, effCap - meterUsed));
   const spendRoomLeft = round2(cashbackRoomLeft * 10);
-  const capUsedPct = round2(Math.min(100, (capped10PctCashback / cap) * 100));
+  const baseSpendRoomLeft = effBaseRate > 0 ? round2(cashbackRoomLeft / effBaseRate) : 0;
+  const capUsedPct = round2(Math.min(100, (meterUsed / effCap) * 100));
 
   const todayIso = formatIsoDate(today);
   const isActiveCycle = todayIso >= selBounds.startIso && todayIso <= selBounds.endIso;
-  const msPerDay = 86400000;
   const daysLeft = isActiveCycle
-    ? Math.max(0, Math.round((selBounds.cycleEnd - today) / msPerDay))
+    ? Math.max(0, Math.round((selBounds.cycleEnd - today) / 86400000))
     : 0;
   const dailySpendRoomLeft =
     isActiveCycle && daysLeft > 0 ? round2(spendRoomLeft / daysLeft) : spendRoomLeft;
@@ -578,8 +651,12 @@ export function computeCycleSummary(
   );
 
   return {
-    statementDay: stmtDay,
-    monthlyCap: cap,
+    cardId,
+    statementDay: effStmtDay,
+    monthlyCap: effCap,
+    baseRate: effBaseRate,
+    basePctLabel: baseLabel,
+    capScope: effCapScope,
     max10PctSpendCap,
     selectedCycle: activeKey,
     cycleStart: selBounds.startIso,
@@ -595,10 +672,11 @@ export function computeCycleSummary(
     baseOnlySpend,
     excludedSpend,
     cashback10PctEarned: capped10PctCashback,
-    cashbackBaseEarned: round2(baseCashback),
-    totalEstimatedCashback: round2(capped10PctCashback + baseCashback),
+    cashbackBaseEarned: round2(earnedBaseCashback),
+    totalEstimatedCashback,
     cashbackRoomLeft,
     spendRoomLeft,
+    baseSpendRoomLeft,
     capUsedPct,
     usageBreakdown,
     topMerchants,
@@ -611,6 +689,8 @@ export function evaluateTransactionCheck({
   query,
   amount = 0,
   cashbackRoomLeft = 1200,
+  baseRate = 0.015,
+  capScope = "accelerated",
 }) {
   const cleanQ = String(query || "").trim();
   if (!cleanQ) throw new Error("Enter a 4-digit MCC code or merchant name.");
@@ -620,12 +700,11 @@ export function evaluateTransactionCheck({
   let inputKind;
   let mccInferred;
   if (mccMatch) {
-    result = checkMccValidity(mccMatch[1]);
+    result = checkMccValidity(mccMatch[1], baseRate);
     inputKind = "mcc";
     mccInferred = false;
   } else {
-    const classified = classifyTransaction({ merchant: cleanQ, rawText: cleanQ });
-    result = classified;
+    result = classifyTransaction({ merchant: cleanQ, rawText: cleanQ, baseRate });
     inputKind = "merchant";
     mccInferred = true;
   }
@@ -637,26 +716,39 @@ export function evaluateTransactionCheck({
   let est10 = 0;
   let estBase = 0;
   if (amt > 0) {
-    if (result.tier === "10pct") {
-      const eligiblePart = Math.min(amt, roomSpend);
-      const overflowPart = Math.max(0, amt - eligiblePart);
-      est10 = round2(eligiblePart * 0.1);
-      estBase = round2(overflowPart * 0.015);
-    } else if (result.tier === "1.5pct") {
-      estBase = round2(amt * 0.015);
+    if (capScope === "total") {
+      if (result.tier === "10pct") {
+        est10 = round2(Math.min(amt * 0.1, roomCb));
+      } else if (result.tier === "base") {
+        estBase = round2(Math.min(amt * baseRate, roomCb));
+      }
+    } else {
+      if (result.tier === "10pct") {
+        const eligiblePart = Math.min(amt, roomSpend);
+        const overflowPart = Math.max(0, amt - eligiblePart);
+        est10 = round2(eligiblePart * 0.1);
+        estBase = round2(overflowPart * baseRate);
+      } else if (result.tier === "base") {
+        estBase = round2(amt * baseRate);
+      }
     }
   }
 
-  const roomAfter = round2(Math.max(0, roomCb - est10));
+  const totalEst = round2(est10 + estBase);
+  const usedFromCap = capScope === "total" ? totalEst : est10;
+  const roomAfter = round2(Math.max(0, roomCb - usedFromCap));
+
   return {
     query: cleanQ,
     inputKind,
     mccInferred,
     ...result,
+    basePctLabel: formatBasePctLabel(baseRate),
+    capScope,
     amount: amt,
     estimated10PctCashback: est10,
     estimatedBaseCashback: estBase,
-    totalEstimatedCashback: round2(est10 + estBase),
+    totalEstimatedCashback: totalEst,
     cashbackRoomBefore: roomCb,
     cashbackRoomAfter: roomAfter,
     spendRoomAfter: round2(roomAfter * 10),
@@ -688,10 +780,16 @@ export function parseFlexibleDate(text, fallbackDate = new Date()) {
   return formatIsoDate(fallbackDate);
 }
 
-/**
- * Parse pasted HSBC SMS or Email alerts into structured transaction objects.
- */
-export function parseAlertLines(rawText, fallbackDate = new Date()) {
+export function detectCardFromText(text, defaultCardId = "live_plus", rupayLast4 = "") {
+  const s = String(text || "");
+  if (/\brupay\b/i.test(s)) return "rupay";
+  if (rupayLast4 && new RegExp(`\\b(?:xx|\\*+|ending\\s*(?:with)?\\s*)${rupayLast4}\\b`, "i").test(s)) {
+    return "rupay";
+  }
+  return defaultCardId;
+}
+
+export function parseAlertLines(rawText, fallbackDate = new Date(), { defaultCardId = "live_plus", rupayLast4 = "" } = {}) {
   const chunks = String(rawText || "")
     .split(/\n+/)
     .map((l) => l.trim())
@@ -720,9 +818,9 @@ export function parseAlertLines(rawText, fallbackDate = new Date()) {
       merchant = merchMatch[1].trim().replace(/\s+/g, " ");
     }
 
-    const txDate = parseFlexibleDate(line, fallbackDate);
     parsed.push({
-      txDate,
+      cardId: detectCardFromText(line, defaultCardId, rupayLast4),
+      txDate: parseFlexibleDate(line, fallbackDate),
       amount: round2(amount),
       merchant,
       rawText: line,
@@ -755,10 +853,7 @@ function splitCsvRow(line) {
   return out;
 }
 
-/**
- * Parse a bank/credit-card CSV statement in the browser.
- */
-export function parseCsvText(csvText, fallbackDate = new Date()) {
+export function parseCsvText(csvText, fallbackDate = new Date(), { defaultCardId = "live_plus", rupayLast4 = "" } = {}) {
   const lines = String(csvText || "")
     .replace(/\r\n/g, "\n")
     .split("\n")
@@ -779,6 +874,7 @@ export function parseCsvText(csvText, fallbackDate = new Date()) {
   const amtCol = findCol(["debit", "withdrawal", "amount", "spend"]);
   const typeCol = findCol(["type", "dr/cr", "cr/dr"]);
   const mccCol = findCol(["mcc"]);
+  const cardCol = findCol(["card"]);
 
   if (dateCol === -1 || merchCol === -1 || amtCol === -1) return [];
 
@@ -795,7 +891,9 @@ export function parseCsvText(csvText, fallbackDate = new Date()) {
     const merchant = (cols[merchCol] || "").trim() || "Card Spend";
     if (/payment\s*received|bill\s*payment|bbps\s*payment/i.test(merchant)) continue;
 
+    const cardHint = cardCol !== -1 ? cols[cardCol] : cols.join(" ");
     rows.push({
+      cardId: detectCardFromText(cardHint, defaultCardId, rupayLast4),
       txDate: parseFlexibleDate(cols[dateCol], fallbackDate),
       amount: round2(amount),
       merchant,
@@ -806,18 +904,24 @@ export function parseCsvText(csvText, fallbackDate = new Date()) {
   return rows;
 }
 
-export function buildSampleTransactions(referenceDate = new Date(), statementDay = 24) {
-  const { cycleStart } = statementCycleForDate(referenceDate, statementDay);
-  const d = (offset) => formatIsoDate(addDays(cycleStart, offset));
+export function buildSampleTransactions(referenceDate = new Date(), { livePlusDay = 24, rupayDay = 24 } = {}) {
+  const lpStart = statementCycleForDate(referenceDate, livePlusDay).cycleStart;
+  const rpStart = statementCycleForDate(referenceDate, rupayDay).cycleStart;
+  const dlp = (offset) => formatIsoDate(addDays(lpStart, offset));
+  const drp = (offset) => formatIsoDate(addDays(rpStart, offset));
+
   return [
-    { id: 1, txDate: d(1), merchant: "Blinkit", amount: 1850, notes: "Weekly groceries" },
-    { id: 2, txDate: d(3), merchant: "Swiggy", amount: 640, notes: "Dinner order" },
-    { id: 3, txDate: d(5), merchant: "Snitch", amount: 2190, notes: "Apparel" },
-    { id: 4, txDate: d(7), merchant: "Country Delight", amount: 1200, notes: "Dairy & fresh produce" },
-    { id: 5, txDate: d(9), merchant: "Zomato", amount: 920, notes: "Weekend lunch" },
-    { id: 6, txDate: d(10), merchant: "CRED", amount: 450, notes: "Utility bill via aggregator" },
-    { id: 7, txDate: d(12), merchant: "Starbucks", amount: 480, notes: "Coffee" },
-    { id: 8, txDate: d(14), merchant: "Zepto", amount: 1420, notes: "Quick groceries" },
-    { id: 9, txDate: d(15), merchant: "Amazon", amount: 1999, notes: "Electronics accessory" },
+    { id: 1, cardId: "live_plus", txDate: dlp(1), merchant: "Blinkit", amount: 1850, notes: "Weekly groceries" },
+    { id: 2, cardId: "live_plus", txDate: dlp(3), merchant: "Swiggy", amount: 640, notes: "Dinner order" },
+    { id: 3, cardId: "live_plus", txDate: dlp(5), merchant: "Snitch", amount: 2190, notes: "Apparel" },
+    { id: 4, cardId: "live_plus", txDate: dlp(7), merchant: "Country Delight", amount: 1200, notes: "Dairy & fresh produce" },
+    { id: 5, cardId: "live_plus", txDate: dlp(9), merchant: "Zomato", amount: 920, notes: "Weekend lunch" },
+    { id: 6, cardId: "live_plus", txDate: dlp(10), merchant: "CRED", amount: 450, notes: "Utility bill via aggregator" },
+    { id: 7, cardId: "live_plus", txDate: dlp(14), merchant: "Zepto", amount: 1420, notes: "Quick groceries" },
+    { id: 8, cardId: "rupay", txDate: drp(2), merchant: "Local Supermarket UPI", category: "Groceries", amount: 1250, notes: "RuPay UPI QR" },
+    { id: 9, cardId: "rupay", txDate: drp(4), merchant: "Swiggy", amount: 480, notes: "UPI on RuPay" },
+    { id: 10, cardId: "rupay", txDate: drp(6), merchant: "Starbucks", amount: 420, notes: "Coffee" },
+    { id: 11, cardId: "rupay", txDate: drp(8), merchant: "Metro Pharmacy UPI", category: "Health", amount: 1100, notes: "1% UPI QR spend" },
+    { id: 12, cardId: "rupay", txDate: drp(11), merchant: "IndianOil", amount: 1000, notes: "Fuel (Excluded)" },
   ];
 }

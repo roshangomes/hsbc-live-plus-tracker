@@ -1,4 +1,5 @@
 import {
+  CARD_DEFAULTS,
   HSBC_BASE_MCCS,
   HSBC_EXCLUDED_MCCS,
   HSBC_VALID_10PCT_MCCS,
@@ -10,14 +11,51 @@ import {
 } from "./engine.js";
 
 const STORAGE_TX_KEY = "hsbc_live_plus_tx_v1";
-const STORAGE_CFG_KEY = "hsbc_live_plus_cfg_v1";
+const STORAGE_CFG_KEY = "hsbc_cards_cfg_v2";
+const LEGACY_CFG_KEY = "hsbc_live_plus_cfg_v1";
 
-const DEFAULT_SETTINGS = {
-  statementDay: 24,
-  monthlyCap: 1200,
-  cardHolder: "CARDHOLDER",
-  cardLast4: "1234",
-};
+function sanitizeCardConfig(raw = {}, fallback) {
+  return {
+    ...fallback,
+    statementDay: Math.min(28, Math.max(1, Number(raw.statementDay ?? fallback.statementDay) || fallback.statementDay)),
+    monthlyCap: Math.max(100, Number(raw.monthlyCap ?? fallback.monthlyCap) || fallback.monthlyCap),
+    baseRate: Number(raw.baseRate ?? fallback.baseRate) || fallback.baseRate,
+    capScope: raw.capScope === "total" || raw.capScope === "accelerated" ? raw.capScope : fallback.capScope,
+    cardHolder: String(raw.cardHolder || fallback.cardHolder).slice(0, 28),
+    cardLast4: String(raw.cardLast4 || fallback.cardLast4).replace(/\D/g, "").slice(0, 4) || fallback.cardLast4,
+  };
+}
+
+function loadSettings() {
+  try {
+    const rawV2 = JSON.parse(localStorage.getItem(STORAGE_CFG_KEY) || "null");
+    if (rawV2 && rawV2.cards) {
+      return {
+        activeCardId: rawV2.activeCardId === "rupay" ? "rupay" : "live_plus",
+        cards: {
+          live_plus: sanitizeCardConfig(rawV2.cards.live_plus, CARD_DEFAULTS.live_plus),
+          rupay: sanitizeCardConfig(rawV2.cards.rupay, CARD_DEFAULTS.rupay),
+        },
+      };
+    }
+    const legacy = JSON.parse(localStorage.getItem(LEGACY_CFG_KEY) || "{}");
+    return {
+      activeCardId: "live_plus",
+      cards: {
+        live_plus: sanitizeCardConfig(legacy, CARD_DEFAULTS.live_plus),
+        rupay: { ...CARD_DEFAULTS.rupay },
+      },
+    };
+  } catch (_) {
+    return {
+      activeCardId: "live_plus",
+      cards: {
+        live_plus: { ...CARD_DEFAULTS.live_plus },
+        rupay: { ...CARD_DEFAULTS.rupay },
+      },
+    };
+  }
+}
 
 const state = {
   settings: loadSettings(),
@@ -29,29 +67,17 @@ const state = {
   summary: null,
 };
 
-function loadSettings() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_CFG_KEY) || "{}");
-    return {
-      statementDay: Math.min(28, Math.max(1, Number(raw.statementDay) || DEFAULT_SETTINGS.statementDay)),
-      monthlyCap: Math.max(100, Number(raw.monthlyCap) || DEFAULT_SETTINGS.monthlyCap),
-      cardHolder: String(raw.cardHolder || DEFAULT_SETTINGS.cardHolder).slice(0, 28),
-      cardLast4: String(raw.cardLast4 || DEFAULT_SETTINGS.cardLast4).replace(/\D/g, "").slice(0, 4) || "1234",
-    };
-  } catch (_) {
-    return { ...DEFAULT_SETTINGS };
-  }
-}
-
-function saveSettings(cfg) {
-  state.settings = cfg;
-  localStorage.setItem(STORAGE_CFG_KEY, JSON.stringify(cfg));
+function saveSettings(nextSettings) {
+  state.settings = nextSettings;
+  localStorage.setItem(STORAGE_CFG_KEY, JSON.stringify(nextSettings));
 }
 
 function loadTransactions() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_TX_KEY) || "[]");
-    return Array.isArray(raw) ? raw : [];
+    return Array.isArray(raw)
+      ? raw.map((t) => ({ ...t, cardId: t.cardId === "rupay" ? "rupay" : "live_plus" }))
+      : [];
   } catch (_) {
     return [];
   }
@@ -64,6 +90,10 @@ function saveTransactions(items) {
 
 function nextTxId() {
   return state.transactions.reduce((mx, t) => Math.max(mx, Number(t.id) || 0), 0) + 1;
+}
+
+function activeCardCfg() {
+  return state.settings.cards[state.settings.activeCardId] || state.settings.cards.live_plus;
 }
 
 function fmtINR(amount) {
@@ -117,19 +147,70 @@ function ordinal(n) {
 }
 
 function renderAll() {
-  const { statementDay, monthlyCap, cardHolder, cardLast4 } = state.settings;
+  const cardId = state.settings.activeCardId;
+  const cfg = activeCardCfg();
+  const lpCfg = state.settings.cards.live_plus;
+  const rpCfg = state.settings.cards.rupay;
+
   const summary = computeCycleSummary(state.transactions, {
-    statementDay,
-    monthlyCap,
+    cardId,
+    statementDay: cfg.statementDay,
+    monthlyCap: cfg.monthlyCap,
+    baseRate: cfg.baseRate,
+    capScope: cfg.capScope,
     selectedCycle: state.selectedCycle,
   });
   state.summary = summary;
   state.selectedCycle = summary.selectedCycle;
 
+  // Combined current cycle across both HSBC cards
+  const lpSummary = computeCycleSummary(state.transactions, {
+    cardId: "live_plus",
+    statementDay: lpCfg.statementDay,
+    monthlyCap: lpCfg.monthlyCap,
+    baseRate: lpCfg.baseRate,
+    capScope: lpCfg.capScope,
+  });
+  const rpSummary = computeCycleSummary(state.transactions, {
+    cardId: "rupay",
+    statementDay: rpCfg.statementDay,
+    monthlyCap: rpCfg.monthlyCap,
+    baseRate: rpCfg.baseRate,
+    capScope: rpCfg.capScope,
+  });
+
+  const combinedRoomLeft = lpSummary.cashbackRoomLeft + rpSummary.cashbackRoomLeft;
+  const lpUsed = lpCfg.capScope === "total" ? lpSummary.totalEstimatedCashback : lpSummary.cashback10PctEarned;
+  const rpUsed = rpCfg.capScope === "total" ? rpSummary.totalEstimatedCashback : rpSummary.cashback10PctEarned;
+
+  document.getElementById("combinedRoomSummary").textContent = `${fmtINR(combinedRoomLeft)} left`;
+  document.getElementById("combinedLivePlusSub").textContent = `Live+: ${fmtINR(lpUsed)} / ${fmtINR(lpCfg.monthlyCap)}`;
+  document.getElementById("combinedRupaySub").textContent = `RuPay: ${fmtINR(rpUsed)} / ${fmtINR(rpCfg.monthlyCap)}`;
+
+  // Switcher buttons
+  document.getElementById("switchCapLivePlus").textContent = fmtINR(lpCfg.monthlyCap);
+  document.getElementById("switchCapRupay").textContent = fmtINR(rpCfg.monthlyCap);
+  document.querySelectorAll("[data-card-switch]").forEach((btn) => {
+    const id = btn.getAttribute("data-card-switch");
+    const isAct = id === cardId;
+    btn.classList.toggle("active", isAct);
+    btn.classList.toggle("rupay-active", isAct && id === "rupay");
+  });
+
   document.getElementById("welcomeCard").classList.toggle("hidden", state.transactions.length > 0);
-  document.getElementById("cardNumberDisplay").innerHTML = `•••• &nbsp;•••• &nbsp;•••• &nbsp;${escapeHtml(cardLast4)}`;
-  document.getElementById("cardHolderDisplay").textContent = (cardHolder || "CARDHOLDER").toUpperCase();
-  document.getElementById("cardStmtDisplay").textContent = `${ordinal(statementDay).toUpperCase()} • ${fmtINR(monthlyCap)} CAP`;
+
+  // Metallic card display
+  const metalCard = document.getElementById("metalCardEl");
+  metalCard.classList.toggle("is-rupay", cardId === "rupay");
+  document.getElementById("cardNameDisplay").innerHTML =
+    cardId === "rupay" ? `HSBC <strong>RUPAY</strong>` : `HSBC <strong>LIVE+</strong>`;
+  document.getElementById("cardTagDisplay").textContent =
+    cardId === "rupay" ? `10% ACCEL • ${summary.basePctLabel} UPI` : `10% ACCELERATED`;
+  document.getElementById("cardNumberDisplay").innerHTML =
+    `•••• &nbsp;•••• &nbsp;•••• &nbsp;${escapeHtml(cfg.cardLast4)}`;
+  document.getElementById("cardHolderDisplay").textContent = (cfg.cardHolder || "CARDHOLDER").toUpperCase();
+  document.getElementById("cardStmtDisplay").textContent =
+    `${ordinal(cfg.statementDay).toUpperCase()} • ${fmtINR(cfg.monthlyCap)} CAP`;
 
   const cycleSel = document.getElementById("cycleSelect");
   cycleSel.innerHTML = summary.availableCycles
@@ -140,17 +221,23 @@ function renderAll() {
     .join("");
 
   document.getElementById("headerCycleSub").textContent =
-    `100% local • Stmt ${ordinal(statementDay)} • ${summary.cycleStart} → ${summary.cycleEnd}`;
+    `${cfg.name} • Stmt ${ordinal(cfg.statementDay)} • ${summary.cycleStart} → ${summary.cycleEnd}`;
   document.getElementById("daysLeftBadge").textContent = summary.daysLeft > 0
     ? `${summary.daysLeft}d left`
     : summary.isActiveCycle
     ? "Last day"
     : "Closed cycle";
 
+  document.getElementById("roomEyebrow").textContent =
+    summary.capScope === "total"
+      ? `${cfg.name} Combined Cashback Room Left`
+      : `${cfg.name} 10% Cashback Room Left`;
   document.getElementById("roomLeftHero").textContent = fmtINR(summary.cashbackRoomLeft);
   document.getElementById("spendRoomSub").textContent = summary.spendRoomLeft > 0
-    ? `${fmtINR(summary.spendRoomLeft)} eligible 10% spend room left before ${fmtINR(summary.monthlyCap)} cap`
-    : `Monthly ${fmtINR(summary.monthlyCap)} 10% cap reached — earning 1.5% base`;
+    ? summary.capScope === "total"
+      ? `${fmtINR(summary.spendRoomLeft)} at 10% (or ${fmtINR(summary.baseSpendRoomLeft)} at ${summary.basePctLabel}) left before ${fmtINR(summary.monthlyCap)} cap`
+      : `${fmtINR(summary.spendRoomLeft)} eligible 10% spend room left before ${fmtINR(summary.monthlyCap)} cap`
+    : `Monthly ${fmtINR(summary.monthlyCap)} cap reached`;
 
   const pct = Math.min(100, Math.max(0, Number(summary.capUsedPct || 0)));
   const circumference = 2 * Math.PI * 36;
@@ -159,6 +246,7 @@ function renderAll() {
   document.getElementById("capBarFill").style.width = `${pct}%`;
 
   document.getElementById("earned10Val").textContent = fmtINR(summary.cashback10PctEarned);
+  document.getElementById("earnedBaseLabel").textContent = `${summary.basePctLabel} Base`;
   document.getElementById("earnedBaseVal").textContent = fmtINR(summary.cashbackBaseEarned);
   document.getElementById("earnedTotalVal").textContent = fmtINR(summary.totalEstimatedCashback);
   document.getElementById("dailyRoomVal").textContent = summary.isActiveCycle && summary.daysLeft > 0
@@ -169,8 +257,17 @@ function renderAll() {
   document.getElementById("kpiTotalCount").textContent = `${summary.txCount} transaction(s)`;
   document.getElementById("kpiEligibleSpend").textContent = fmtINR(summary.eligible10PctSpend);
   document.getElementById("kpiEligibleCount").textContent = `${summary.eligible10PctCount} valid MCC txn(s)`;
+  document.getElementById("kpiBaseLabel").textContent = `${summary.basePctLabel} Base Spend`;
   document.getElementById("kpiBaseSpend").textContent = fmtINR(summary.baseOnlySpend);
+  document.getElementById("kpiBaseSub").textContent =
+    cardId === "rupay" ? "Retail, travel & UPI QR" : "Apparel, travel, retail";
   document.getElementById("kpiExcludedSpend").textContent = fmtINR(summary.excludedSpend);
+
+  document.getElementById("checkerSub").textContent =
+    `Checking against ${cfg.name} (${fmtINR(cfg.monthlyCap)} cap • ${summary.basePctLabel} base)`;
+  document.getElementById("dirBaseTitle").textContent = `• ${summary.basePctLabel} Base Cashback MCCs`;
+  document.getElementById("filterBasePill").textContent = `${summary.basePctLabel} Base`;
+  document.getElementById("spendsHeading").textContent = `${cfg.name} Transactions`;
 
   renderUsageBreakdown(summary);
   renderTopMerchants(summary);
@@ -182,10 +279,10 @@ function renderUsageBreakdown(summary) {
   const listEl = document.getElementById("usageBreakdownList");
   document.getElementById("usageCycleLabel").textContent = `${summary.cycleStart} → ${summary.cycleEnd}`;
   if (!summary.totalSpend) {
-    listEl.innerHTML = `<div class="empty-msg">No spends logged in this cycle yet.</div>`;
+    listEl.innerHTML = `<div class="empty-msg">No spends logged on this card in this cycle yet.</div>`;
     return;
   }
-  const colorMap = { "10pct": "#34d399", "1.5pct": "#38bdf8", excluded: "#fbbf24" };
+  const colorMap = { "10pct": "#34d399", base: "#38bdf8", excluded: "#fbbf24" };
   listEl.innerHTML = summary.usageBreakdown
     .map((b) => `
       <div class="usage-row">
@@ -205,13 +302,13 @@ function renderTopMerchants(summary) {
   const container = document.getElementById("topMerchantsList");
   const items = summary.topMerchants.slice(0, 6);
   if (!items.length) {
-    container.innerHTML = `<div class="empty-msg">No merchants recorded in this cycle.</div>`;
+    container.innerHTML = `<div class="empty-msg">No merchants recorded on this card yet.</div>`;
     return;
   }
   container.innerHTML = items
     .map((m) => {
-      const badgeCls = m.tier === "10pct" ? "tier-10" : m.tier === "1.5pct" ? "tier-base" : "tier-excl";
-      const badgeText = m.tier === "10pct" ? "10%" : m.tier === "1.5pct" ? "1.5%" : "0%";
+      const badgeCls = m.tier === "10pct" ? "tier-10" : m.tier === "base" ? "tier-base" : "tier-excl";
+      const badgeText = m.tier === "10pct" ? "10%" : m.tier === "base" ? summary.basePctLabel : "0%";
       return `
         <div class="merchant-rank-item">
           <div class="merchant-rank-left">
@@ -248,7 +345,7 @@ function renderMccDirectory() {
 
   document.getElementById("dirBaseMccs").innerHTML = base.length
     ? base.map((m) => `<span class="mcc-tag"><code>${escapeHtml(m.mcc)}</code> ${escapeHtml(m.label)}</span>`).join("")
-    : `<span class="muted-sm">No matching 1.5% base MCCs</span>`;
+    : `<span class="muted-sm">No matching base MCCs</span>`;
 
   document.getElementById("dirExcludedMccs").innerHTML = excl.length
     ? excl.map((m) => `<span class="mcc-tag excluded"><code>${escapeHtml(m.mcc)}</code> ${escapeHtml(m.label)}</span>`).join("")
@@ -267,14 +364,14 @@ function renderTransactions(summary) {
   });
 
   if (!rows.length) {
-    listEl.innerHTML = `<div class="empty-msg">No HSBC transactions match this filter.</div>`;
+    listEl.innerHTML = `<div class="empty-msg">No transactions match this filter.</div>`;
     return;
   }
 
   listEl.innerHTML = rows
     .map((tx) => {
-      const badgeCls = tx.tier === "10pct" ? "tier-10" : tx.tier === "1.5pct" ? "tier-base" : "tier-excl";
-      const badgeLabel = tx.tier === "10pct" ? "10% Valid" : tx.tier === "1.5pct" ? "1.5% Base" : "0% Excluded";
+      const badgeCls = tx.tier === "10pct" ? "tier-10" : tx.tier === "base" ? "tier-base" : "tier-excl";
+      const badgeLabel = tx.tier === "10pct" ? "10% Valid" : tx.tier === "base" ? `${summary.basePctLabel} Base` : "0% Excluded";
       const mccPrefix = tx.mccInferred ? `Est. MCC ${tx.mcc}` : `MCC ${tx.mcc}`;
       return `
         <div class="tx-item-card" data-tx-id="${tx.id}">
@@ -303,6 +400,7 @@ function renderTransactions(summary) {
       if (!tx) return;
       const form = document.getElementById("overrideForm");
       form.tx_id.value = String(tx.id);
+      form.cardId.value = tx.cardId || state.settings.activeCardId;
       form.overrideTier.value = tx.overrideTier || "";
       form.overrideMcc.value = tx.overrideMcc || tx.mcc || "";
       document.getElementById("overrideTxSummary").innerHTML = `
@@ -316,26 +414,29 @@ function renderTransactions(summary) {
 
 function runMccCheck(query, amount) {
   const box = document.getElementById("checkResultCard");
+  const cfg = activeCardCfg();
   try {
     const res = evaluateTransactionCheck({
       query,
       amount,
-      cashbackRoomLeft: state.summary?.cashbackRoomLeft ?? state.settings.monthlyCap,
+      cashbackRoomLeft: state.summary?.cashbackRoomLeft ?? cfg.monthlyCap,
+      baseRate: cfg.baseRate,
+      capScope: cfg.capScope,
     });
     box.className = "check-result";
     if (res.tier === "10pct") box.classList.add("is-10pct");
-    else if (res.tier === "1.5pct") box.classList.add("is-base");
+    else if (res.tier === "base") box.classList.add("is-base");
     else box.classList.add("is-excluded");
 
     const verdict = res.isValid10Pct
-      ? "✓ VALID FOR 10% CASHBACK"
-      : res.tier === "1.5pct"
-      ? "• 1.5% BASE CASHBACK ONLY"
-      : "✕ EXCLUDED (0% CASHBACK)";
+      ? `✓ VALID FOR 10% CASHBACK (${cfg.name})`
+      : res.tier === "base"
+      ? `• ${res.basePctLabel} BASE CASHBACK (${cfg.name})`
+      : `✕ EXCLUDED (0% CASHBACK)`;
 
     const amountLine = res.amount > 0
-      ? `<div><strong>Est. Cashback on ${fmtINR(res.amount)}:</strong> <span class="${res.totalEstimatedCashback > 0 ? "good" : "bad"}">+${fmtINR(res.totalEstimatedCashback)}</span> • Room left after: <strong>${fmtINR(res.cashbackRoomAfter)}</strong> (${fmtINR(res.spendRoomAfter)} spend)</div>`
-      : `<div><strong>Current Cycle Room Left:</strong> ${fmtINR(res.cashbackRoomBefore)} (${fmtINR(res.cashbackRoomBefore * 10)} eligible spend)</div>`;
+      ? `<div><strong>Est. Cashback on ${fmtINR(res.amount)}:</strong> <span class="${res.totalEstimatedCashback > 0 ? "good" : "bad"}">+${fmtINR(res.totalEstimatedCashback)}</span> • Room left after: <strong>${fmtINR(res.cashbackRoomAfter)}</strong></div>`
+      : `<div><strong>Current ${cfg.shortName} Room Left:</strong> ${fmtINR(res.cashbackRoomBefore)}</div>`;
 
     box.innerHTML = `
       <div class="verdict-title">${verdict}</div>
@@ -355,14 +456,14 @@ function appendImportedRows(rows) {
     return;
   }
   const existing = new Set(
-    state.transactions.map((t) => `${t.txDate}|${Number(t.amount).toFixed(2)}|${t.merchant.toLowerCase()}`)
+    state.transactions.map((t) => `${t.cardId || "live_plus"}|${t.txDate}|${Number(t.amount).toFixed(2)}|${t.merchant.toLowerCase()}`)
   );
   let nextId = nextTxId();
   let added = 0;
   let dupes = 0;
   const merged = [...state.transactions];
   for (const r of rows) {
-    const key = `${r.txDate}|${Number(r.amount).toFixed(2)}|${r.merchant.toLowerCase()}`;
+    const key = `${r.cardId || "live_plus"}|${r.txDate}|${Number(r.amount).toFixed(2)}|${r.merchant.toLowerCase()}`;
     if (existing.has(key)) {
       dupes += 1;
       continue;
@@ -382,11 +483,11 @@ function exportCycleCsv() {
     showToast("No transactions to export in this cycle");
     return;
   }
-  const header = ["Date", "Merchant", "MCC", "Tier", "Amount", "EstCashback", "Reason"];
+  const header = ["Card", "Date", "Merchant", "MCC", "Tier", "Amount", "EstCashback", "Reason"];
   const csvLines = [
     header.join(","),
     ...rows.map((t) =>
-      [t.txDate, t.merchant, t.mcc, t.tier, t.amount, t.estimatedCashback, t.reason]
+      [t.cardId, t.txDate, t.merchant, t.mcc, t.tier, t.amount, t.estimatedCashback, t.reason]
         .map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`)
         .join(",")
     ),
@@ -395,12 +496,46 @@ function exportCycleCsv() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `hsbc-live-plus-${state.selectedCycle || "cycle"}.csv`;
+  a.download = `hsbc-${state.settings.activeCardId}-${state.selectedCycle || "cycle"}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
 
+function populateSettingsFormForCard(targetCardId) {
+  const form = document.getElementById("settingsForm");
+  const cfg = state.settings.cards[targetCardId] || CARD_DEFAULTS[targetCardId];
+  form.editCardId.value = targetCardId;
+  form.statementDay.value = String(cfg.statementDay);
+  form.monthlyCap.value = String(cfg.monthlyCap);
+  form.capScope.value = cfg.capScope;
+  form.baseRate.value = String(cfg.baseRate);
+  form.cardHolder.value = cfg.cardHolder;
+  form.cardLast4.value = cfg.cardLast4;
+}
+
+function loadSampleForBothCards() {
+  const sample = buildSampleTransactions(new Date(), {
+    livePlusDay: state.settings.cards.live_plus.statementDay,
+    rupayDay: state.settings.cards.rupay.statementDay,
+  });
+  saveTransactions(sample);
+  state.selectedCycle = "";
+  renderAll();
+  showToast("Loaded sample spends for Live+ & RuPay");
+}
+
 function wireEvents() {
+  document.querySelectorAll("[data-card-switch]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nextCard = btn.getAttribute("data-card-switch");
+      if (nextCard === state.settings.activeCardId) return;
+      saveSettings({ ...state.settings, activeCardId: nextCard });
+      state.selectedCycle = "";
+      document.getElementById("checkResultCard").classList.add("hidden");
+      renderAll();
+    });
+  });
+
   document.querySelectorAll(".tab-btn[data-tab]").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")));
   });
@@ -412,24 +547,24 @@ function wireEvents() {
   });
 
   document.getElementById("iosInstallBtn").addEventListener("click", () => openSheet("iosGuideModal"));
-  document.getElementById("openImportBtn").addEventListener("click", () => openSheet("importModal"));
-  document.getElementById("welcomeImportBtn").addEventListener("click", () => openSheet("importModal"));
-
-  document.getElementById("loadSampleBtn").addEventListener("click", () => {
-    const sample = buildSampleTransactions(new Date(), state.settings.statementDay);
-    saveTransactions(sample);
-    state.selectedCycle = "";
-    renderAll();
-    showToast("Loaded sample HSBC Live+ spends");
+  document.getElementById("openImportBtn").addEventListener("click", () => {
+    document.getElementById("importCardSelect").value = state.settings.activeCardId;
+    openSheet("importModal");
+  });
+  document.getElementById("welcomeImportBtn").addEventListener("click", () => {
+    document.getElementById("importCardSelect").value = state.settings.activeCardId;
+    openSheet("importModal");
   });
 
+  document.getElementById("loadSampleBtn").addEventListener("click", loadSampleForBothCards);
+
   document.getElementById("openSettingsBtn").addEventListener("click", () => {
-    const form = document.getElementById("settingsForm");
-    form.statementDay.value = String(state.settings.statementDay);
-    form.monthlyCap.value = String(state.settings.monthlyCap);
-    form.cardHolder.value = state.settings.cardHolder;
-    form.cardLast4.value = state.settings.cardLast4;
+    populateSettingsFormForCard(state.settings.activeCardId);
     openSheet("settingsModal");
+  });
+
+  document.getElementById("settingsCardSelect").addEventListener("change", (e) => {
+    populateSettingsFormForCard(e.target.value);
   });
 
   document.querySelectorAll("[data-cap-preset]").forEach((btn) => {
@@ -441,25 +576,35 @@ function wireEvents() {
   document.getElementById("settingsForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const form = e.target;
+    const targetId = form.editCardId.value;
+    const updatedCard = sanitizeCardConfig(
+      {
+        statementDay: Number(form.statementDay.value),
+        monthlyCap: Number(form.monthlyCap.value),
+        capScope: form.capScope.value,
+        baseRate: Number(form.baseRate.value),
+        cardHolder: form.cardHolder.value.trim(),
+        cardLast4: form.cardLast4.value.trim(),
+      },
+      CARD_DEFAULTS[targetId]
+    );
     saveSettings({
-      statementDay: Math.min(28, Math.max(1, Number(form.statementDay.value) || 24)),
-      monthlyCap: Math.max(100, Number(form.monthlyCap.value) || 1200),
-      cardHolder: form.cardHolder.value.trim() || "CARDHOLDER",
-      cardLast4: form.cardLast4.value.replace(/\D/g, "").slice(0, 4) || "1234",
+      ...state.settings,
+      activeCardId: targetId,
+      cards: {
+        ...state.settings.cards,
+        [targetId]: updatedCard,
+      },
     });
     state.selectedCycle = "";
     closeSheet("settingsModal");
     renderAll();
-    showToast("Settings saved");
+    showToast(`${updatedCard.name} settings saved`);
   });
 
   document.getElementById("settingsSampleBtn").addEventListener("click", () => {
-    const sample = buildSampleTransactions(new Date(), state.settings.statementDay);
-    saveTransactions(sample);
-    state.selectedCycle = "";
     closeSheet("settingsModal");
-    renderAll();
-    showToast("Loaded sample HSBC Live+ spends");
+    loadSampleForBothCards();
   });
 
   document.getElementById("clearAllDataBtn").addEventListener("click", () => {
@@ -510,6 +655,7 @@ function wireEvents() {
 
   document.getElementById("openAddSpendBtn").addEventListener("click", () => {
     const form = document.getElementById("addSpendForm");
+    form.cardId.value = state.settings.activeCardId;
     form.tx_date.value = new Date().toISOString().slice(0, 10);
     openSheet("addSpendModal");
   });
@@ -519,6 +665,7 @@ function wireEvents() {
     const form = e.target;
     const item = {
       id: nextTxId(),
+      cardId: form.cardId.value,
       txDate: form.tx_date.value,
       amount: Number(form.amount.value),
       merchant: form.merchant.value.trim(),
@@ -527,6 +674,9 @@ function wireEvents() {
       notes: form.notes.value.trim(),
     };
     saveTransactions([...state.transactions, item]);
+    if (item.cardId !== state.settings.activeCardId) {
+      saveSettings({ ...state.settings, activeCardId: item.cardId });
+    }
     closeSheet("addSpendModal");
     form.reset();
     renderAll();
@@ -535,7 +685,11 @@ function wireEvents() {
 
   document.getElementById("importSmsBtn").addEventListener("click", () => {
     const text = document.getElementById("smsPasteInput").value;
-    const rows = parseAlertLines(text);
+    const defaultCardId = document.getElementById("importCardSelect").value;
+    const rows = parseAlertLines(text, new Date(), {
+      defaultCardId,
+      rupayLast4: state.settings.cards.rupay.cardLast4,
+    });
     appendImportedRows(rows);
     if (rows.length) {
       document.getElementById("smsPasteInput").value = "";
@@ -547,7 +701,11 @@ function wireEvents() {
     const file = e.target.files?.[0];
     if (!file) return;
     const text = await file.text();
-    const rows = parseCsvText(text);
+    const defaultCardId = document.getElementById("importCardSelect").value;
+    const rows = parseCsvText(text, new Date(), {
+      defaultCardId,
+      rupayLast4: state.settings.cards.rupay.cardLast4,
+    });
     appendImportedRows(rows);
     e.target.value = "";
     if (rows.length) closeSheet("importModal");
@@ -581,6 +739,7 @@ function wireEvents() {
       Number(t.id) === id
         ? {
             ...t,
+            cardId: form.cardId.value,
             overrideTier: form.overrideTier.value,
             overrideMcc: form.overrideMcc.value.replace(/\D/g, "").slice(0, 4),
           }
@@ -589,7 +748,7 @@ function wireEvents() {
     saveTransactions(updated);
     closeSheet("overrideModal");
     renderAll();
-    showToast("MCC updated");
+    showToast("Transaction updated");
   });
 
   document.getElementById("deleteTxBtn").addEventListener("click", () => {
