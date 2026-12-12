@@ -1,5 +1,7 @@
 # HSBC Live+ & HSBC RuPay Cashback Tracker
 
+**Live Web App:** https://roshangomes.github.io/hsbc-live-plus-tracker/
+
 A privacy-first, mobile & iOS-ready web app to track both **HSBC Live+** and **HSBC RuPay Cashback** Credit Card spends across each card's billing cycle, audit transactions against the **10% accelerated MCC whitelist**, and see exactly how much cashback room is left.
 
 Runs **100% client-side in the browser** (`localStorage`) — zero backend, zero accounts, and zero financial data ever leaves your device.
