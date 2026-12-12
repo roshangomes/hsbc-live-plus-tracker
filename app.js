@@ -8,7 +8,7 @@ import {
   evaluateTransactionCheck,
   parseAlertLines,
   parseCsvText,
-} from "./engine.js?v=20261212-3";
+} from "./engine.js?v=20261212-4";
 
 const STORAGE_TX_KEY = "hsbc_live_plus_tx_v1";
 const STORAGE_CFG_KEY = "hsbc_cards_cfg_v2";
@@ -161,6 +161,78 @@ function ordinal(n) {
   return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
 }
 
+function buildRoomTrackerCardHtml(cardSummary, cfg, { isSelected, isDual }) {
+  const isRupay = cfg.id === "rupay";
+  const eyebrow = cardSummary.capScope === "total"
+    ? `${cfg.name} Combined Cashback Room Left`
+    : `${cfg.name} 10% Cashback Room Left`;
+  const spendSub = cardSummary.spendRoomLeft > 0
+    ? cardSummary.capScope === "total"
+      ? `${fmtINR(cardSummary.spendRoomLeft)} at 10% (or ${fmtINR(cardSummary.baseSpendRoomLeft)} at ${cardSummary.basePctLabel}) left before ${fmtINR(cardSummary.monthlyCap)} cap`
+      : `${fmtINR(cardSummary.spendRoomLeft)} eligible 10% spend room left before ${fmtINR(cardSummary.monthlyCap)} cap`
+    : `Monthly ${fmtINR(cardSummary.monthlyCap)} cap reached`;
+
+  const pct = Math.min(100, Math.max(0, Number(cardSummary.capUsedPct || 0)));
+  const circumference = 2 * Math.PI * 36;
+  const dashOffset = circumference * (1 - pct / 100);
+  const dailyText = cardSummary.isActiveCycle && cardSummary.daysLeft > 0
+    ? `${fmtINR(Math.round(cardSummary.dailySpendRoomLeft))}/d`
+    : fmtINR(cardSummary.spendRoomLeft);
+
+  const classes = [
+    "glass-card",
+    "hero-card",
+    isRupay ? "is-rupay-hero" : "",
+    isDual ? "is-clickable" : "",
+    isDual && isSelected ? "is-selected" : "",
+  ].filter(Boolean).join(" ");
+
+  return `
+    <article class="${classes}" ${isDual ? `data-select-tracker="${escapeHtml(cfg.id)}"` : ""}>
+      <div class="hero-top">
+        <div>
+          <div class="hero-card-badge-row">
+            <span class="eyebrow">${escapeHtml(eyebrow)}</span>
+            ${isDual ? `<span class="hero-card-pill">${isSelected ? "Viewing Details" : "Tap to Inspect"}</span>` : ""}
+          </div>
+          <div class="hero-amount">${fmtINR(cardSummary.cashbackRoomLeft)}</div>
+          <div class="hero-sub">${escapeHtml(spendSub)}</div>
+        </div>
+        <div class="ring-wrap" aria-hidden="true">
+          <svg viewBox="0 0 88 88" class="ring-svg">
+            <circle cx="44" cy="44" r="36" class="ring-bg" />
+            <circle cx="44" cy="44" r="36" class="ring-fg" stroke-dasharray="226.19" stroke-dashoffset="${dashOffset.toFixed(2)}" />
+          </svg>
+          <div class="ring-pct">${pct}%</div>
+        </div>
+      </div>
+
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" style="width:${pct}%"></div>
+      </div>
+
+      <div class="hero-stats-row">
+        <div>
+          <span class="stat-k">10% Earned</span>
+          <strong class="stat-v good">${fmtINR(cardSummary.cashback10PctEarned)}</strong>
+        </div>
+        <div>
+          <span class="stat-k">${escapeHtml(cardSummary.basePctLabel)} Base</span>
+          <strong class="stat-v accent">${fmtINR(cardSummary.cashbackBaseEarned)}</strong>
+        </div>
+        <div>
+          <span class="stat-k">Total Reward</span>
+          <strong class="stat-v">${fmtINR(cardSummary.totalEstimatedCashback)}</strong>
+        </div>
+        <div>
+          <span class="stat-k">Daily Room</span>
+          <strong class="stat-v">${dailyText}</strong>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
 function renderAll() {
   const ownedCards = state.settings.ownedCards || "both";
   const hasBoth = ownedCards === "both";
@@ -177,14 +249,9 @@ function renderAll() {
     ? "Cashback Tracker"
     : `${cfg.name} Tracker`;
   document.getElementById("cardSwitcherEl").classList.toggle("hidden", !hasBoth);
-  document.getElementById("combinedStripEl").classList.toggle("hidden", !hasBoth);
   document.getElementById("addCardSelectWrap").classList.toggle("hidden", !hasBoth);
   document.getElementById("importCardSelectWrap").classList.toggle("hidden", !hasBoth);
   document.getElementById("overrideCardSelectWrap").classList.toggle("hidden", !hasBoth);
-
-  document.querySelectorAll("[data-set-owned]").forEach((btn) => {
-    btn.classList.toggle("active", btn.getAttribute("data-set-owned") === ownedCards);
-  });
 
   const summary = computeCycleSummary(state.transactions, {
     cardId,
@@ -197,29 +264,48 @@ function renderAll() {
   state.summary = summary;
   state.selectedCycle = summary.selectedCycle;
 
-  // Combined current cycle across both HSBC cards
-  const lpSummary = computeCycleSummary(state.transactions, {
-    cardId: "live_plus",
-    statementDay: lpCfg.statementDay,
-    monthlyCap: lpCfg.monthlyCap,
-    baseRate: lpCfg.baseRate,
-    capScope: lpCfg.capScope,
-  });
-  const rpSummary = computeCycleSummary(state.transactions, {
-    cardId: "rupay",
-    statementDay: rpCfg.statementDay,
-    monthlyCap: rpCfg.monthlyCap,
-    baseRate: rpCfg.baseRate,
-    capScope: rpCfg.capScope,
-  });
+  const trackersEl = document.getElementById("roomTrackersContainer");
+  trackersEl.classList.toggle("is-dual", hasBoth);
+  if (hasBoth) {
+    const lpSummary = cardId === "live_plus"
+      ? summary
+      : computeCycleSummary(state.transactions, {
+          cardId: "live_plus",
+          statementDay: lpCfg.statementDay,
+          monthlyCap: lpCfg.monthlyCap,
+          baseRate: lpCfg.baseRate,
+          capScope: lpCfg.capScope,
+          selectedCycle: state.selectedCycle,
+        });
+    const rpSummary = cardId === "rupay"
+      ? summary
+      : computeCycleSummary(state.transactions, {
+          cardId: "rupay",
+          statementDay: rpCfg.statementDay,
+          monthlyCap: rpCfg.monthlyCap,
+          baseRate: rpCfg.baseRate,
+          capScope: rpCfg.capScope,
+          selectedCycle: state.selectedCycle,
+        });
 
-  const combinedRoomLeft = lpSummary.cashbackRoomLeft + rpSummary.cashbackRoomLeft;
-  const lpUsed = lpCfg.capScope === "total" ? lpSummary.totalEstimatedCashback : lpSummary.cashback10PctEarned;
-  const rpUsed = rpCfg.capScope === "total" ? rpSummary.totalEstimatedCashback : rpSummary.cashback10PctEarned;
+    trackersEl.innerHTML =
+      buildRoomTrackerCardHtml(lpSummary, lpCfg, { isSelected: cardId === "live_plus", isDual: true }) +
+      buildRoomTrackerCardHtml(rpSummary, rpCfg, { isSelected: cardId === "rupay", isDual: true });
 
-  document.getElementById("combinedRoomSummary").textContent = `${fmtINR(combinedRoomLeft)} left`;
-  document.getElementById("combinedLivePlusSub").textContent = `Live+: ${fmtINR(lpUsed)} / ${fmtINR(lpCfg.monthlyCap)}`;
-  document.getElementById("combinedRupaySub").textContent = `RuPay: ${fmtINR(rpUsed)} / ${fmtINR(rpCfg.monthlyCap)}`;
+    trackersEl.querySelectorAll("[data-select-tracker]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const nextCard = el.getAttribute("data-select-tracker");
+        if (nextCard && nextCard !== state.settings.activeCardId) {
+          saveSettings({ ...state.settings, activeCardId: nextCard });
+          state.selectedCycle = "";
+          document.getElementById("checkResultCard").classList.add("hidden");
+          renderAll();
+        }
+      });
+    });
+  } else {
+    trackersEl.innerHTML = buildRoomTrackerCardHtml(summary, cfg, { isSelected: true, isDual: false });
+  }
 
   // Switcher buttons
   document.getElementById("switchCapLivePlus").textContent = fmtINR(lpCfg.monthlyCap);
@@ -261,31 +347,6 @@ function renderAll() {
     : summary.isActiveCycle
     ? "Last day"
     : "Closed cycle";
-
-  document.getElementById("roomEyebrow").textContent =
-    summary.capScope === "total"
-      ? `${cfg.name} Combined Cashback Room Left`
-      : `${cfg.name} 10% Cashback Room Left`;
-  document.getElementById("roomLeftHero").textContent = fmtINR(summary.cashbackRoomLeft);
-  document.getElementById("spendRoomSub").textContent = summary.spendRoomLeft > 0
-    ? summary.capScope === "total"
-      ? `${fmtINR(summary.spendRoomLeft)} at 10% (or ${fmtINR(summary.baseSpendRoomLeft)} at ${summary.basePctLabel}) left before ${fmtINR(summary.monthlyCap)} cap`
-      : `${fmtINR(summary.spendRoomLeft)} eligible 10% spend room left before ${fmtINR(summary.monthlyCap)} cap`
-    : `Monthly ${fmtINR(summary.monthlyCap)} cap reached`;
-
-  const pct = Math.min(100, Math.max(0, Number(summary.capUsedPct || 0)));
-  const circumference = 2 * Math.PI * 36;
-  document.getElementById("capRingCircle").style.strokeDashoffset = String(circumference * (1 - pct / 100));
-  document.getElementById("capRingPct").textContent = `${pct}%`;
-  document.getElementById("capBarFill").style.width = `${pct}%`;
-
-  document.getElementById("earned10Val").textContent = fmtINR(summary.cashback10PctEarned);
-  document.getElementById("earnedBaseLabel").textContent = `${summary.basePctLabel} Base`;
-  document.getElementById("earnedBaseVal").textContent = fmtINR(summary.cashbackBaseEarned);
-  document.getElementById("earnedTotalVal").textContent = fmtINR(summary.totalEstimatedCashback);
-  document.getElementById("dailyRoomVal").textContent = summary.isActiveCycle && summary.daysLeft > 0
-    ? `${fmtINR(Math.round(summary.dailySpendRoomLeft))}/d`
-    : fmtINR(summary.spendRoomLeft);
 
   document.getElementById("kpiTotalSpend").textContent = fmtINR(summary.totalSpend);
   document.getElementById("kpiTotalCount").textContent = `${summary.txCount} transaction(s)`;
@@ -569,17 +630,6 @@ function loadSampleForOwnedCards() {
 }
 
 function wireEvents() {
-  document.querySelectorAll("[data-set-owned]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const nextOwned = btn.getAttribute("data-set-owned");
-      const nextActive = nextOwned === "both" ? state.settings.activeCardId : nextOwned;
-      saveSettings({ ...state.settings, ownedCards: nextOwned, activeCardId: nextActive });
-      state.selectedCycle = "";
-      document.getElementById("checkResultCard").classList.add("hidden");
-      renderAll();
-    });
-  });
-
   document.querySelectorAll("[data-card-switch]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const nextCard = btn.getAttribute("data-card-switch");
