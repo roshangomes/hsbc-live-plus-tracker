@@ -151,11 +151,13 @@ html, body {
 
 .card-switch-btn {
   appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
   border: 1px solid transparent;
   background: transparent;
   color: var(--muted);
   border-radius: 9px;
-  padding: 8px 10px;
+  padding: 9px 11px;
   font-size: 13px;
   font-weight: 700;
   display: flex;
@@ -163,6 +165,7 @@ html, body {
   justify-content: space-between;
   gap: 6px;
   cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .card-switch-btn.active {

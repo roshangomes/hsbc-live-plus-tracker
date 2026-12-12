@@ -8,7 +8,7 @@ import {
   evaluateTransactionCheck,
   parseAlertLines,
   parseCsvText,
-} from "./engine.js";
+} from "./engine.js?v=20261212-2";
 
 const STORAGE_TX_KEY = "hsbc_live_plus_tx_v1";
 const STORAGE_CFG_KEY = "hsbc_cards_cfg_v2";
@@ -39,10 +39,13 @@ function loadSettings() {
       };
     }
     const legacy = JSON.parse(localStorage.getItem(LEGACY_CFG_KEY) || "{}");
+    const legacyLp = legacy && Number(legacy.monthlyCap) >= 800
+      ? legacy
+      : { ...legacy, monthlyCap: CARD_DEFAULTS.live_plus.monthlyCap };
     return {
       activeCardId: "live_plus",
       cards: {
-        live_plus: sanitizeCardConfig(legacy, CARD_DEFAULTS.live_plus),
+        live_plus: sanitizeCardConfig(legacyLp, CARD_DEFAULTS.live_plus),
         rupay: { ...CARD_DEFAULTS.rupay },
       },
     };
