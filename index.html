@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="HSBC Live+" />
+  <title>HSBC Live+ Cashback Tracker</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" href="./apple-touch-icon.png" type="image/png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <div class="ios-shell">
+    <!-- Top Header -->
+    <header class="ios-header">
+      <div class="ios-header-row">
+        <div class="card-brand">
+          <div class="hsbc-badge">HSBC</div>
+          <div>
+            <h1>Live+ 10% Tracker</h1>
+            <p id="headerCycleSub" class="header-sub">100% local in browser • Statement 24th</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="openImportBtn" class="icon-pill primary" type="button">Import</button>
+          <button id="openSettingsBtn" class="icon-pill" type="button">Settings</button>
+          <button id="iosInstallBtn" class="icon-pill" type="button">iOS</button>
+        </div>
+      </div>
+
+      <div class="cycle-strip">
+        <select id="cycleSelect" class="cycle-select" aria-label="Billing Cycle"></select>
+        <span id="daysLeftBadge" class="days-badge">Cycle</span>
+      </div>
+    </header>
+
+    <!-- Main Tab Views -->
+    <main class="ios-main">
+      <!-- TAB 1: OVERVIEW -->
+      <section id="tab-overview" class="tab-panel active" aria-label="Cashback Room and Usage">
+        <!-- Empty-state quick start banner (shown when 0 transactions) -->
+        <article id="welcomeCard" class="glass-card welcome-card hidden">
+          <div>
+            <h2>Track your HSBC Live+ 10% Cashback</h2>
+            <p class="card-sub">Everything stays private in your browser's local storage — no account or backend required.</p>
+          </div>
+          <div class="two-col">
+            <button id="loadSampleBtn" class="btn-full" type="button">Load Sample Spends</button>
+            <button id="welcomeImportBtn" class="btn-secondary" type="button">Import SMS / CSV</button>
+          </div>
+        </article>
+
+        <!-- Metallic Credit Card Representation -->
+        <article class="cred-card-metal" aria-label="HSBC Live+ Credit Card">
+          <div class="cred-card-sheen" aria-hidden="true"></div>
+          <div class="cred-card-top">
+            <div class="cred-card-issuer">
+              <span class="cred-hex">◆</span>
+              <span>HSBC <strong>LIVE+</strong></span>
+            </div>
+            <span class="cred-card-tag">10% ACCELERATED</span>
+          </div>
+          <div class="cred-card-mid">
+            <div class="cred-emv-chip" aria-hidden="true"></div>
+            <div id="cardNumberDisplay" class="cred-card-num">•••• &nbsp;•••• &nbsp;•••• &nbsp;1234</div>
+          </div>
+          <div class="cred-card-bot">
+            <div>
+              <span class="cred-meta-k">CARDHOLDER</span>
+              <div id="cardHolderDisplay" class="cred-meta-v">CARDHOLDER</div>
+            </div>
+            <div style="text-align:right">
+              <span class="cred-meta-k">STATEMENT</span>
+              <div id="cardStmtDisplay" class="cred-meta-v">24TH • ₹1,200 CAP</div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Hero Card: Cashback Room Left -->
+        <article class="glass-card hero-card">
+          <div class="hero-top">
+            <div>
+              <span class="eyebrow">10% Cashback Room Left</span>
+              <div id="roomLeftHero" class="hero-amount">₹1,200</div>
+              <div id="spendRoomSub" class="hero-sub">₹12,000 eligible spend room left before cap</div>
+            </div>
+            <div class="ring-wrap" aria-hidden="true">
+              <svg viewBox="0 0 88 88" class="ring-svg">
+                <circle cx="44" cy="44" r="36" class="ring-bg" />
+                <circle id="capRingCircle" cx="44" cy="44" r="36" class="ring-fg" stroke-dasharray="226.19" stroke-dashoffset="226.19" />
+              </svg>
+              <div id="capRingPct" class="ring-pct">0%</div>
+            </div>
+          </div>
+
+          <div class="progress-bar-track">
+            <div id="capBarFill" class="progress-bar-fill" style="width:0%"></div>
+          </div>
+
+          <div class="hero-stats-row">
+            <div>
+              <span class="stat-k">10% Earned</span>
+              <strong id="earned10Val" class="stat-v good">₹0</strong>
+            </div>
+            <div>
+              <span class="stat-k">1.5% Base</span>
+              <strong id="earnedBaseVal" class="stat-v accent">₹0</strong>
+            </div>
+            <div>
+              <span class="stat-k">Total Reward</span>
+              <strong id="earnedTotalVal" class="stat-v">₹0</strong>
+            </div>
+            <div>
+              <span class="stat-k">Daily Room</span>
+              <strong id="dailyRoomVal" class="stat-v">₹0/d</strong>
+            </div>
+          </div>
+        </article>
+
+        <!-- 4 Summary KPIs -->
+        <section class="kpi-grid">
+          <div class="glass-card kpi-box">
+            <span class="kpi-label">Total Card Usage</span>
+            <strong id="kpiTotalSpend" class="kpi-val">₹0</strong>
+            <span id="kpiTotalCount" class="kpi-sub">0 transactions</span>
+          </div>
+          <div class="glass-card kpi-box good-border">
+            <span class="kpi-label">10% Eligible Spend</span>
+            <strong id="kpiEligibleSpend" class="kpi-val good">₹0</strong>
+            <span id="kpiEligibleCount" class="kpi-sub">0 valid MCC txns</span>
+          </div>
+          <div class="glass-card kpi-box">
+            <span class="kpi-label">1.5% Base Spend</span>
+            <strong id="kpiBaseSpend" class="kpi-val accent">₹0</strong>
+            <span class="kpi-sub">Apparel, travel, retail</span>
+          </div>
+          <div class="glass-card kpi-box warn-border">
+            <span class="kpi-label">0% Excluded Spend</span>
+            <strong id="kpiExcludedSpend" class="kpi-val warn">₹0</strong>
+            <span class="kpi-sub">Utilities, wallets, fuel</span>
+          </div>
+        </section>
+
+        <!-- Card Usage Breakdown -->
+        <article class="glass-card">
+          <div class="section-head">
+            <h2>Card Usage Breakdown</h2>
+            <span id="usageCycleLabel" class="muted-sm">This cycle</span>
+          </div>
+          <div id="usageBreakdownList" class="usage-list"></div>
+        </article>
+
+        <!-- Top Merchants -->
+        <article class="glass-card">
+          <div class="section-head">
+            <h2>Top HSBC Merchants</h2>
+            <button id="seeAllSpendsBtn" class="text-link" type="button">All Spends →</button>
+          </div>
+          <div id="topMerchantsList" class="merchant-rank-list"></div>
+        </article>
+      </section>
+
+      <!-- TAB 2: MCC & TRANSACTION CHECKER -->
+      <section id="tab-checker" class="tab-panel" aria-label="MCC and Transaction Checker">
+        <article class="glass-card">
+          <div class="section-head">
+            <div>
+              <h2>Check Transaction / MCC</h2>
+              <p class="card-sub">Run any MCC code or merchant through HSBC Live+ valid 10% MCC rules</p>
+            </div>
+          </div>
+
+          <form id="mccCheckForm" class="check-form">
+            <div class="check-inputs">
+              <input id="checkQueryInput" type="text" placeholder="MCC (e.g. 5812) or Merchant (e.g. Swiggy)" autocomplete="off" required />
+              <input id="checkAmountInput" type="number" inputmode="decimal" min="0" step="0.01" placeholder="₹ Amount (optional)" />
+            </div>
+            <button class="btn-full" type="submit">Check 10% Eligibility</button>
+          </form>
+
+          <div class="quick-chips" aria-label="Quick MCC examples">
+            <button type="button" class="chip" data-check-sample="5812" data-check-amt="1000">5812 Dining</button>
+            <button type="button" class="chip" data-check-sample="5411" data-check-amt="1500">5411 Grocery</button>
+            <button type="button" class="chip" data-check-sample="Swiggy" data-check-amt="500">Swiggy</button>
+            <button type="button" class="chip" data-check-sample="Blinkit" data-check-amt="800">Blinkit</button>
+            <button type="button" class="chip" data-check-sample="CRED" data-check-amt="1000">CRED</button>
+            <button type="button" class="chip" data-check-sample="Amazon" data-check-amt="2000">Amazon</button>
+            <button type="button" class="chip" data-check-sample="5541" data-check-amt="1500">5541 Fuel</button>
+          </div>
+
+          <div id="checkResultCard" class="check-result hidden"></div>
+        </article>
+
+        <!-- Searchable MCC Reference -->
+        <article class="glass-card">
+          <div class="section-head">
+            <div>
+              <h2>Valid &amp; Excluded MCC Directory</h2>
+              <p class="card-sub">Complete HSBC Live+ MCC whitelist &amp; exclusions</p>
+            </div>
+          </div>
+          <input id="mccDirectoryFilter" type="search" placeholder="Filter MCC code or category (e.g. 5411, bakery, fuel)..." />
+
+          <div class="mcc-group">
+            <h3 class="mcc-group-title good">✓ Valid 10% Cashback MCCs</h3>
+            <div id="dirValidMccs" class="mcc-grid"></div>
+          </div>
+          <div class="mcc-group">
+            <h3 class="mcc-group-title accent">• 1.5% Base Cashback MCCs</h3>
+            <div id="dirBaseMccs" class="mcc-grid"></div>
+          </div>
+          <div class="mcc-group">
+            <h3 class="mcc-group-title bad">✕ Excluded 0% MCCs</h3>
+            <div id="dirExcludedMccs" class="mcc-grid"></div>
+          </div>
+          <p class="muted-sm">Disclaimer: Unofficial community tool. Bank SMS/email alerts do not contain network 4-digit MCCs; eligibility is inferred from merchant/category and can be overridden per transaction.</p>
+        </article>
+      </section>
+
+      <!-- TAB 3: SPENDS AUDIT -->
+      <section id="tab-spends" class="tab-panel" aria-label="HSBC Card Transactions">
+        <article class="glass-card">
+          <div class="section-head">
+            <div>
+              <h2>Card Transactions Audit</h2>
+              <p class="card-sub">Tap any transaction to verify/override MCC or delete</p>
+            </div>
+            <button id="exportCsvBtn" class="text-link" type="button">Export CSV</button>
+          </div>
+
+          <div class="filter-pills">
+            <button type="button" class="filter-pill active" data-tier-filter="all">All</button>
+            <button type="button" class="filter-pill" data-tier-filter="10pct">10% Valid</button>
+            <button type="button" class="filter-pill" data-tier-filter="1.5pct">1.5% Base</button>
+            <button type="button" class="filter-pill" data-tier-filter="excluded">0% Excluded</button>
+          </div>
+
+          <input id="txSearchInput" type="search" placeholder="Search merchant, MCC, or reason..." />
+
+          <div id="txCardList" class="tx-card-list"></div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Bottom iOS Tab Bar -->
+    <nav class="ios-tabbar" aria-label="Primary Navigation">
+      <button type="button" class="tab-btn active" data-tab="overview">
+        <span class="tab-ico">◎</span>
+        <span>Overview</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="checker">
+        <span class="tab-ico">✓</span>
+        <span>MCC Check</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="spends">
+        <span class="tab-ico">☰</span>
+        <span>Spends</span>
+      </button>
+      <button type="button" class="tab-btn add-tab-btn" id="openAddSpendBtn">
+        <span class="tab-ico">＋</span>
+        <span>Add Spend</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Add Spend Sheet -->
+  <div id="addSpendModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="addSpendTitle">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 id="addSpendTitle">Add HSBC Live+ Spend</h3>
+        <button type="button" class="close-btn" data-close-sheet="addSpendModal">&times;</button>
+      </div>
+      <form id="addSpendForm" class="sheet-form">
+        <label>
+          Merchant / Shop
+          <input name="merchant" type="text" placeholder="e.g. Swiggy, Blinkit, Starbucks" required />
+        </label>
+        <div class="two-col">
+          <label>
+            Amount (₹)
+            <input name="amount" type="number" inputmode="decimal" step="0.01" min="1" placeholder="450" required />
+          </label>
+          <label>
+            Date
+            <input name="tx_date" type="date" required />
+          </label>
+        </div>
+        <div class="two-col">
+          <label>
+            Category (optional)
+            <select name="category">
+              <option value="">Auto-detect</option>
+              <option value="Food & Dining">Food &amp; Dining (10%)</option>
+              <option value="Groceries">Groceries (10%)</option>
+              <option value="Shopping">Shopping (1.5%)</option>
+              <option value="Bills & Utilities">Bills &amp; Utilities</option>
+              <option value="Health">Health</option>
+              <option value="Other">Other</option>
+            </select>
+          </label>
+          <label>
+            4-Digit MCC (optional)
+            <input name="override_mcc" type="text" inputmode="numeric" maxlength="4" placeholder="e.g. 5812" />
+          </label>
+        </div>
+        <label>
+          Notes (optional)
+          <input name="notes" type="text" placeholder="Optional note" />
+        </label>
+        <button type="submit" class="btn-full">Save Transaction</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Import SMS / CSV Sheet -->
+  <div id="importModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="importTitle">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 id="importTitle">Import HSBC Alerts or CSV</h3>
+        <button type="button" class="close-btn" data-close-sheet="importModal">&times;</button>
+      </div>
+      <div class="sheet-form">
+        <label>
+          Paste HSBC SMS / Email Alerts (1 per line)
+          <textarea id="smsPasteInput" rows="4" placeholder="e.g. Your HSBC Credit Card xx1234 was used for INR 485.00 at SWIGGY on 05/12/26."></textarea>
+        </label>
+        <button id="importSmsBtn" type="button" class="btn-full">Parse &amp; Import Alerts</button>
+
+        <div class="divider-or"><span>OR</span></div>
+
+        <label class="file-drop-label">
+          Upload Bank / Card Statement CSV
+          <input id="csvFileInput" type="file" accept=".csv,text/csv" />
+        </label>
+        <p class="muted-sm">Parsed 100% locally in your browser. CSV columns with Date, Description/Merchant, and Amount/Debit are detected automatically.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Sheet -->
+  <div id="settingsModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 id="settingsTitle">Card &amp; Cycle Settings</h3>
+        <button type="button" class="close-btn" data-close-sheet="settingsModal">&times;</button>
+      </div>
+      <form id="settingsForm" class="sheet-form">
+        <div class="two-col">
+          <label>
+            Statement Day (1–28)
+            <input name="statementDay" type="number" min="1" max="28" required />
+          </label>
+          <label>
+            10% Cashback Cap (₹)
+            <input name="monthlyCap" type="number" min="100" step="50" required />
+          </label>
+        </div>
+        <div class="quick-chips">
+          <button type="button" class="chip" data-cap-preset="1000">Standard ₹1,000 Cap</button>
+          <button type="button" class="chip" data-cap-preset="1200">₹1,200 Cap</button>
+        </div>
+        <div class="two-col">
+          <label>
+            Cardholder Label
+            <input name="cardHolder" type="text" maxlength="28" placeholder="CARDHOLDER" />
+          </label>
+          <label>
+            Last 4 Digits
+            <input name="cardLast4" type="text" inputmode="numeric" maxlength="4" placeholder="1234" />
+          </label>
+        </div>
+        <button type="submit" class="btn-full">Save Settings</button>
+        <div class="two-col">
+          <button type="button" id="settingsSampleBtn" class="btn-secondary">Load Sample Data</button>
+          <button type="button" id="clearAllDataBtn" class="btn-danger">Clear All Data</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Override MCC / Delete Sheet -->
+  <div id="overrideModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="overrideTitle">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 id="overrideTitle">Verify Statement MCC</h3>
+        <button type="button" class="close-btn" data-close-sheet="overrideModal">&times;</button>
+      </div>
+      <form id="overrideForm" class="sheet-form">
+        <input type="hidden" name="tx_id" />
+        <div id="overrideTxSummary" class="override-summary"></div>
+        <label>
+          Eligibility Tier
+          <select name="overrideTier">
+            <option value="">Auto (from MCC / merchant)</option>
+            <option value="10pct">Force 10% Valid</option>
+            <option value="1.5pct">Force 1.5% Base</option>
+            <option value="excluded">Force 0% Excluded</option>
+          </select>
+        </label>
+        <label>
+          Exact 4-Digit Statement MCC (optional)
+          <input name="overrideMcc" type="text" inputmode="numeric" maxlength="4" placeholder="e.g. 5812, 5411, 5541" />
+        </label>
+        <div class="quick-chips">
+          <button type="button" class="chip" data-fill-mcc="5812">5812 Dining</button>
+          <button type="button" class="chip" data-fill-mcc="5411">5411 Grocery</button>
+          <button type="button" class="chip" data-fill-mcc="5311">5311 E-Com</button>
+          <button type="button" class="chip" data-fill-mcc="7399">7399 Aggregator</button>
+        </div>
+        <div class="two-col">
+          <button type="button" id="resetOverrideBtn" class="btn-secondary">Reset Auto</button>
+          <button type="submit" class="btn-full">Save MCC</button>
+        </div>
+        <button type="button" id="deleteTxBtn" class="btn-danger">Delete Transaction</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- iOS Install Guide Sheet -->
+  <div id="iosGuideModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="iosGuideTitle">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 id="iosGuideTitle">Install on iPhone (iOS)</h3>
+        <button type="button" class="close-btn" data-close-sheet="iosGuideModal">&times;</button>
+      </div>
+      <div class="ios-guide-body">
+        <p>Add this tracker to your iPhone Home Screen — no App Store needed, and all your spends stay locally on your phone:</p>
+        <ol class="ios-steps">
+          <li>Open this page in <strong>Safari</strong> on your iPhone.</li>
+          <li>Tap the <strong>Share</strong> button (square with upward arrow).</li>
+          <li>Tap <strong>Add to Home Screen</strong> → <strong>Add</strong>.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
