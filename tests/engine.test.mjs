@@ -137,7 +137,13 @@ test("parseAlertLines and parseCsvText detect HSBC RuPay vs Live+ alerts and CSV
   assert.equal(csvRows.length, 1);
   assert.equal(csvRows[0].overrideMcc, "5411");
 
-  const samples = buildSampleTransactions("2026-12-12");
-  assert.ok(samples.some((s) => s.cardId === "live_plus"));
-  assert.ok(samples.some((s) => s.cardId === "rupay"));
+  const samplesBoth = buildSampleTransactions("2026-12-12", { ownedCards: "both" });
+  assert.ok(samplesBoth.some((s) => s.cardId === "live_plus"));
+  assert.ok(samplesBoth.some((s) => s.cardId === "rupay"));
+
+  const samplesLiveOnly = buildSampleTransactions("2026-12-12", { ownedCards: "live_plus" });
+  assert.ok(samplesLiveOnly.length > 0 && samplesLiveOnly.every((s) => s.cardId === "live_plus"));
+
+  const samplesRupayOnly = buildSampleTransactions("2026-12-12", { ownedCards: "rupay" });
+  assert.ok(samplesRupayOnly.length > 0 && samplesRupayOnly.every((s) => s.cardId === "rupay"));
 });

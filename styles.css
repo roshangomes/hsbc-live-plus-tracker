@@ -274,6 +274,31 @@ html, body {
   font-size: 16px;
 }
 
+.owned-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.owned-pill {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--border);
+  background: rgba(7, 11, 20, 0.72);
+  color: var(--muted);
+  border-radius: 10px;
+  padding: 9px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.owned-pill.active {
+  background: rgba(52, 211, 153, 0.16);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+}
+
 /* Metallic Credit Card */
 .cred-card-metal {
   position: relative;

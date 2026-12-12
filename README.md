@@ -12,6 +12,7 @@ Runs **100% client-side in the browser** (`localStorage`) — zero backend, zero
 
 ## Features
 
+- **Card Ownership Modes:** Choose **HSBC Live+ Only**, **HSBC RuPay Only**, or **Both Cards** (from the home setup card or Settings) — the header, cashback room, card selectors, and sample data adapt automatically.
 - **Per-Card Customizable Settings:** Set each card's own statement generation day (`1`–`28`), monthly cap, cap mode (`10% tier` vs `combined total`), base rate (`1.5%` vs `1%`), cardholder label, and last 4 digits.
 - **MCC & Merchant Checker:** Test any 4-digit MCC code (e.g. `5812`, `5411`, `5541`) or merchant name (`Swiggy`, `Blinkit`, `CRED`, `Amazon`) + optional amount against the active card's rules and remaining room.
 - **Usage Breakdown & Top Merchants:** Visualizes spend across Dining & Food Delivery (10%), Groceries (10%), Base Retail & UPI, and Excluded (0%).

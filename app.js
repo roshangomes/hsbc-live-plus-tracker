@@ -8,7 +8,7 @@ import {
   evaluateTransactionCheck,
   parseAlertLines,
   parseCsvText,
-} from "./engine.js?v=20261212-2";
+} from "./engine.js?v=20261212-3";
 
 const STORAGE_TX_KEY = "hsbc_live_plus_tx_v1";
 const STORAGE_CFG_KEY = "hsbc_cards_cfg_v2";
@@ -30,8 +30,18 @@ function loadSettings() {
   try {
     const rawV2 = JSON.parse(localStorage.getItem(STORAGE_CFG_KEY) || "null");
     if (rawV2 && rawV2.cards) {
+      const ownedCards = ["both", "live_plus", "rupay"].includes(rawV2.ownedCards)
+        ? rawV2.ownedCards
+        : "both";
+      const activeCardId =
+        ownedCards === "live_plus" || ownedCards === "rupay"
+          ? ownedCards
+          : rawV2.activeCardId === "rupay"
+          ? "rupay"
+          : "live_plus";
       return {
-        activeCardId: rawV2.activeCardId === "rupay" ? "rupay" : "live_plus",
+        ownedCards,
+        activeCardId,
         cards: {
           live_plus: sanitizeCardConfig(rawV2.cards.live_plus, CARD_DEFAULTS.live_plus),
           rupay: sanitizeCardConfig(rawV2.cards.rupay, CARD_DEFAULTS.rupay),
@@ -43,6 +53,7 @@ function loadSettings() {
       ? legacy
       : { ...legacy, monthlyCap: CARD_DEFAULTS.live_plus.monthlyCap };
     return {
+      ownedCards: "both",
       activeCardId: "live_plus",
       cards: {
         live_plus: sanitizeCardConfig(legacyLp, CARD_DEFAULTS.live_plus),
@@ -51,6 +62,7 @@ function loadSettings() {
     };
   } catch (_) {
     return {
+      ownedCards: "both",
       activeCardId: "live_plus",
       cards: {
         live_plus: { ...CARD_DEFAULTS.live_plus },
@@ -150,10 +162,29 @@ function ordinal(n) {
 }
 
 function renderAll() {
-  const cardId = state.settings.activeCardId;
+  const ownedCards = state.settings.ownedCards || "both";
+  const hasBoth = ownedCards === "both";
+  const cardId = hasBoth ? state.settings.activeCardId : ownedCards;
+  if (state.settings.activeCardId !== cardId) {
+    state.settings.activeCardId = cardId;
+  }
+
   const cfg = activeCardCfg();
   const lpCfg = state.settings.cards.live_plus;
   const rpCfg = state.settings.cards.rupay;
+
+  document.getElementById("appTitleHeader").textContent = hasBoth
+    ? "Cashback Tracker"
+    : `${cfg.name} Tracker`;
+  document.getElementById("cardSwitcherEl").classList.toggle("hidden", !hasBoth);
+  document.getElementById("combinedStripEl").classList.toggle("hidden", !hasBoth);
+  document.getElementById("addCardSelectWrap").classList.toggle("hidden", !hasBoth);
+  document.getElementById("importCardSelectWrap").classList.toggle("hidden", !hasBoth);
+  document.getElementById("overrideCardSelectWrap").classList.toggle("hidden", !hasBoth);
+
+  document.querySelectorAll("[data-set-owned]").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-set-owned") === ownedCards);
+  });
 
   const summary = computeCycleSummary(state.transactions, {
     cardId,
@@ -504,10 +535,14 @@ function exportCycleCsv() {
   URL.revokeObjectURL(url);
 }
 
-function populateSettingsFormForCard(targetCardId) {
+function populateSettingsFormForCard(targetCardId, ownedCardsOverride) {
   const form = document.getElementById("settingsForm");
-  const cfg = state.settings.cards[targetCardId] || CARD_DEFAULTS[targetCardId];
-  form.editCardId.value = targetCardId;
+  const owned = ownedCardsOverride || state.settings.ownedCards || "both";
+  const effectiveCard = owned === "both" ? targetCardId : owned;
+  const cfg = state.settings.cards[effectiveCard] || CARD_DEFAULTS[effectiveCard];
+  form.ownedCards.value = owned;
+  document.getElementById("settingsCardSelectWrap").classList.toggle("hidden", owned !== "both");
+  form.editCardId.value = effectiveCard;
   form.statementDay.value = String(cfg.statementDay);
   form.monthlyCap.value = String(cfg.monthlyCap);
   form.capScope.value = cfg.capScope;
@@ -516,18 +551,35 @@ function populateSettingsFormForCard(targetCardId) {
   form.cardLast4.value = cfg.cardLast4;
 }
 
-function loadSampleForBothCards() {
+function loadSampleForOwnedCards() {
+  const owned = state.settings.ownedCards || "both";
   const sample = buildSampleTransactions(new Date(), {
     livePlusDay: state.settings.cards.live_plus.statementDay,
     rupayDay: state.settings.cards.rupay.statementDay,
+    ownedCards: owned,
   });
   saveTransactions(sample);
   state.selectedCycle = "";
   renderAll();
-  showToast("Loaded sample spends for Live+ & RuPay");
+  const msg =
+    owned === "both"
+      ? "Loaded sample spends for Live+ & RuPay"
+      : `Loaded sample spends for ${activeCardCfg().name}`;
+  showToast(msg);
 }
 
 function wireEvents() {
+  document.querySelectorAll("[data-set-owned]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nextOwned = btn.getAttribute("data-set-owned");
+      const nextActive = nextOwned === "both" ? state.settings.activeCardId : nextOwned;
+      saveSettings({ ...state.settings, ownedCards: nextOwned, activeCardId: nextActive });
+      state.selectedCycle = "";
+      document.getElementById("checkResultCard").classList.add("hidden");
+      renderAll();
+    });
+  });
+
   document.querySelectorAll("[data-card-switch]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const nextCard = btn.getAttribute("data-card-switch");
@@ -559,15 +611,21 @@ function wireEvents() {
     openSheet("importModal");
   });
 
-  document.getElementById("loadSampleBtn").addEventListener("click", loadSampleForBothCards);
+  document.getElementById("loadSampleBtn").addEventListener("click", loadSampleForOwnedCards);
 
   document.getElementById("openSettingsBtn").addEventListener("click", () => {
-    populateSettingsFormForCard(state.settings.activeCardId);
+    populateSettingsFormForCard(state.settings.activeCardId, state.settings.ownedCards);
     openSheet("settingsModal");
   });
 
+  document.getElementById("ownedCardsSelect").addEventListener("change", (e) => {
+    const owned = e.target.value;
+    const targetCard = owned === "both" ? document.getElementById("settingsCardSelect").value : owned;
+    populateSettingsFormForCard(targetCard, owned);
+  });
+
   document.getElementById("settingsCardSelect").addEventListener("change", (e) => {
-    populateSettingsFormForCard(e.target.value);
+    populateSettingsFormForCard(e.target.value, document.getElementById("ownedCardsSelect").value);
   });
 
   document.querySelectorAll("[data-cap-preset]").forEach((btn) => {
@@ -579,7 +637,8 @@ function wireEvents() {
   document.getElementById("settingsForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const form = e.target;
-    const targetId = form.editCardId.value;
+    const ownedCards = form.ownedCards.value;
+    const targetId = ownedCards === "both" ? form.editCardId.value : ownedCards;
     const updatedCard = sanitizeCardConfig(
       {
         statementDay: Number(form.statementDay.value),
@@ -593,6 +652,7 @@ function wireEvents() {
     );
     saveSettings({
       ...state.settings,
+      ownedCards,
       activeCardId: targetId,
       cards: {
         ...state.settings.cards,
@@ -607,7 +667,7 @@ function wireEvents() {
 
   document.getElementById("settingsSampleBtn").addEventListener("click", () => {
     closeSheet("settingsModal");
-    loadSampleForBothCards();
+    loadSampleForOwnedCards();
   });
 
   document.getElementById("clearAllDataBtn").addEventListener("click", () => {

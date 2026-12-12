@@ -904,13 +904,16 @@ export function parseCsvText(csvText, fallbackDate = new Date(), { defaultCardId
   return rows;
 }
 
-export function buildSampleTransactions(referenceDate = new Date(), { livePlusDay = 24, rupayDay = 24 } = {}) {
+export function buildSampleTransactions(
+  referenceDate = new Date(),
+  { livePlusDay = 24, rupayDay = 24, ownedCards = "both" } = {}
+) {
   const lpStart = statementCycleForDate(referenceDate, livePlusDay).cycleStart;
   const rpStart = statementCycleForDate(referenceDate, rupayDay).cycleStart;
   const dlp = (offset) => formatIsoDate(addDays(lpStart, offset));
   const drp = (offset) => formatIsoDate(addDays(rpStart, offset));
 
-  return [
+  const livePlusRows = [
     { id: 1, cardId: "live_plus", txDate: dlp(1), merchant: "Blinkit", amount: 1850, notes: "Weekly groceries" },
     { id: 2, cardId: "live_plus", txDate: dlp(3), merchant: "Swiggy", amount: 640, notes: "Dinner order" },
     { id: 3, cardId: "live_plus", txDate: dlp(5), merchant: "Snitch", amount: 2190, notes: "Apparel" },
@@ -918,10 +921,17 @@ export function buildSampleTransactions(referenceDate = new Date(), { livePlusDa
     { id: 5, cardId: "live_plus", txDate: dlp(9), merchant: "Zomato", amount: 920, notes: "Weekend lunch" },
     { id: 6, cardId: "live_plus", txDate: dlp(10), merchant: "CRED", amount: 450, notes: "Utility bill via aggregator" },
     { id: 7, cardId: "live_plus", txDate: dlp(14), merchant: "Zepto", amount: 1420, notes: "Quick groceries" },
+  ];
+
+  const rupayRows = [
     { id: 8, cardId: "rupay", txDate: drp(2), merchant: "Local Supermarket UPI", category: "Groceries", amount: 1250, notes: "RuPay UPI QR" },
     { id: 9, cardId: "rupay", txDate: drp(4), merchant: "Swiggy", amount: 480, notes: "UPI on RuPay" },
     { id: 10, cardId: "rupay", txDate: drp(6), merchant: "Starbucks", amount: 420, notes: "Coffee" },
     { id: 11, cardId: "rupay", txDate: drp(8), merchant: "Metro Pharmacy UPI", category: "Health", amount: 1100, notes: "1% UPI QR spend" },
     { id: 12, cardId: "rupay", txDate: drp(11), merchant: "IndianOil", amount: 1000, notes: "Fuel (Excluded)" },
   ];
+
+  if (ownedCards === "live_plus") return livePlusRows;
+  if (ownedCards === "rupay") return rupayRows;
+  return [...livePlusRows, ...rupayRows];
 }
