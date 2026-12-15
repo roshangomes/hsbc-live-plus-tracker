@@ -1,10 +1,10 @@
 {
-  "name": "HSBC Live+ & RuPay Tracker",
-  "short_name": "HSBC Cards",
+  "name": "HSBC Live+ & RuPay Vault",
+  "short_name": "HSBC Vault",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#070b14",
-  "theme_color": "#070b14",
+  "background_color": "#eef1fa",
+  "theme_color": "#8660fa",
   "icons": [
     {
       "src": "./apple-touch-icon.png",

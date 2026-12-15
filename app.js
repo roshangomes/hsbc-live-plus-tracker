@@ -8,7 +8,7 @@ import {
   evaluateTransactionCheck,
   parseAlertLines,
   parseCsvText,
-} from "./engine.js?v=20261212-5";
+} from "./engine.js?v=20261215-glass";
 
 const STORAGE_TX_KEY = "hsbc_live_plus_tx_v1";
 const STORAGE_CFG_KEY = "hsbc_cards_cfg_v2";
@@ -161,16 +161,12 @@ function ordinal(n) {
   return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
 }
 
-function buildRoomTrackerCardHtml(cardSummary, cfg, { isSelected, isDual }) {
+function buildCapProgressCardHtml(cardSummary, cfg, { isSelected, isDual }) {
   const isRupay = cfg.id === "rupay";
-  const eyebrow = cardSummary.capScope === "total"
-    ? `${cfg.name} Combined Cashback Room Left`
-    : `${cfg.name} 10% Cashback Room Left`;
-  const spendSub = cardSummary.spendRoomLeft > 0
-    ? cardSummary.capScope === "total"
-      ? `${fmtINR(cardSummary.spendRoomLeft)} at 10% (or ${fmtINR(cardSummary.baseSpendRoomLeft)} at ${cardSummary.basePctLabel}) left before ${fmtINR(cardSummary.monthlyCap)} cap`
-      : `${fmtINR(cardSummary.spendRoomLeft)} eligible 10% spend room left before ${fmtINR(cardSummary.monthlyCap)} cap`
-    : `Monthly ${fmtINR(cardSummary.monthlyCap)} cap reached`;
+  const capTitle = cardSummary.capScope === "total"
+    ? `${cfg.name} Monthly Cap`
+    : `${cfg.name} 10% Cap`;
+  const capSub = `${cfg.name} •••• ${cfg.cardLast4} • ${ordinal(cfg.statementDay)} Stmt • ${fmtINR(cardSummary.cashbackRoomLeft)} left`;
 
   const pct = Math.min(100, Math.max(0, Number(cardSummary.capUsedPct || 0)));
   const circumference = 2 * Math.PI * 36;
@@ -181,22 +177,24 @@ function buildRoomTrackerCardHtml(cardSummary, cfg, { isSelected, isDual }) {
 
   const classes = [
     "glass-card",
-    "hero-card",
-    isRupay ? "is-rupay-hero" : "",
+    "cap-progress-card",
+    isRupay ? "is-rupay-cap" : "",
     isDual ? "is-clickable" : "",
     isDual && isSelected ? "is-selected" : "",
   ].filter(Boolean).join(" ");
 
   return `
     <article class="${classes}" ${isDual ? `data-select-tracker="${escapeHtml(cfg.id)}"` : ""}>
-      <div class="hero-top">
-        <div>
-          <div class="hero-card-badge-row">
-            <span class="eyebrow">${escapeHtml(eyebrow)}</span>
-            ${isDual ? `<span class="hero-card-pill">${isSelected ? "Viewing Details" : "Tap to Inspect"}</span>` : ""}
+      <div class="cap-card-head">
+        <div class="cap-card-brand">
+          <span class="tint-chip ${isRupay ? "tint-blue" : "tint-violet"}" aria-hidden="true">◆</span>
+          <div>
+            <div class="cap-card-title">
+              <span>${escapeHtml(capTitle)}</span>
+              ${isDual ? `<span class="cap-inspect-pill">${isSelected ? "Viewing" : "Tap"}</span>` : ""}
+            </div>
+            <div class="card-sub">${escapeHtml(capSub)}</div>
           </div>
-          <div class="hero-amount">${fmtINR(cardSummary.cashbackRoomLeft)}</div>
-          <div class="hero-sub">${escapeHtml(spendSub)}</div>
         </div>
         <div class="ring-wrap" aria-hidden="true">
           <svg viewBox="0 0 88 88" class="ring-svg">
@@ -208,7 +206,9 @@ function buildRoomTrackerCardHtml(cardSummary, cfg, { isSelected, isDual }) {
       </div>
 
       <div class="progress-bar-track">
-        <div class="progress-bar-fill" style="width:${pct}%"></div>
+        <div class="progress-bar-fill" style="width:${pct}%">
+          <span class="progress-knob" aria-hidden="true"></span>
+        </div>
       </div>
 
       <div class="hero-stats-row">
@@ -245,9 +245,7 @@ function renderAll() {
   const lpCfg = state.settings.cards.live_plus;
   const rpCfg = state.settings.cards.rupay;
 
-  document.getElementById("appTitleHeader").textContent = hasBoth
-    ? "HSBC Cards"
-    : cfg.name;
+  document.getElementById("appTitleHeader").textContent = hasBoth ? "HSBC Cards" : cfg.name;
   document.getElementById("cardSwitcherEl").classList.toggle("hidden", !hasBoth);
   document.getElementById("addCardSelectWrap").classList.toggle("hidden", !hasBoth);
   document.getElementById("importCardSelectWrap").classList.toggle("hidden", !hasBoth);
@@ -264,8 +262,20 @@ function renderAll() {
   state.summary = summary;
   state.selectedCycle = summary.selectedCycle;
 
+  // Violet Hero Balance Block (reflects selected card)
+  document.getElementById("heroEyebrow").textContent =
+    summary.capScope === "total"
+      ? `${cfg.name} Combined Cashback Room Left`
+      : `${cfg.name} 10% Cashback Room Left`;
+  document.getElementById("roomLeftHero").textContent = fmtINR(summary.cashbackRoomLeft);
+  document.getElementById("spendRoomSub").textContent = summary.spendRoomLeft > 0
+    ? summary.capScope === "total"
+      ? `${fmtINR(summary.spendRoomLeft)} at 10% (or ${fmtINR(summary.baseSpendRoomLeft)} at ${summary.basePctLabel}) left before ${fmtINR(summary.monthlyCap)} cap`
+      : `${fmtINR(summary.spendRoomLeft)} eligible spend room left before ${fmtINR(summary.monthlyCap)} cap`
+    : `Monthly ${fmtINR(summary.monthlyCap)} cap reached`;
+
+  // Render 1 or 2 individual Cap Progress Cards
   const trackersEl = document.getElementById("roomTrackersContainer");
-  trackersEl.classList.toggle("is-dual", hasBoth);
   if (hasBoth) {
     const lpSummary = cardId === "live_plus"
       ? summary
@@ -289,8 +299,8 @@ function renderAll() {
         });
 
     trackersEl.innerHTML =
-      buildRoomTrackerCardHtml(lpSummary, lpCfg, { isSelected: cardId === "live_plus", isDual: true }) +
-      buildRoomTrackerCardHtml(rpSummary, rpCfg, { isSelected: cardId === "rupay", isDual: true });
+      buildCapProgressCardHtml(lpSummary, lpCfg, { isSelected: cardId === "live_plus", isDual: true }) +
+      buildCapProgressCardHtml(rpSummary, rpCfg, { isSelected: cardId === "rupay", isDual: true });
 
     trackersEl.querySelectorAll("[data-select-tracker]").forEach((el) => {
       el.addEventListener("click", () => {
@@ -304,7 +314,7 @@ function renderAll() {
       });
     });
   } else {
-    trackersEl.innerHTML = buildRoomTrackerCardHtml(summary, cfg, { isSelected: true, isDual: false });
+    trackersEl.innerHTML = buildCapProgressCardHtml(summary, cfg, { isSelected: true, isDual: false });
   }
 
   // Switcher buttons
@@ -377,19 +387,38 @@ function renderUsageBreakdown(summary) {
     listEl.innerHTML = `<div class="empty-msg">No spends logged on this card in this cycle yet.</div>`;
     return;
   }
-  const colorMap = { "10pct": "#34d399", base: "#38bdf8", excluded: "#fbbf24" };
+
+  const colorMap = { "10pct": "#18b86a", base: "#845ef7", excluded: "#e5484d" };
+  const bgMap = { "10pct": "#eaf9f0", base: "#f2eeff", excluded: "#ffefef" };
+
   listEl.innerHTML = summary.usageBreakdown
-    .map((b) => `
-      <div class="usage-row">
-        <div class="usage-row-top">
-          <span><strong>${escapeHtml(b.bucket)}</strong> <span class="muted-sm">(${b.count})</span></span>
-          <span><strong>${fmtINR(b.spend)}</strong> <span class="muted-sm">• ${b.pct}%</span></span>
+    .map((b) => {
+      const col = colorMap[b.tier] || "#845ef7";
+      const tint = bgMap[b.tier] || "#f2f4f9";
+      const clamped = Math.min(100, Math.max(0, Math.round(b.pct || 0)));
+      const r = 16;
+      const circ = 2 * Math.PI * r;
+      const offset = circ * (1 - clamped / 100);
+      return `
+        <div class="usage-row">
+          <div class="usage-row-left">
+            <span class="tint-chip" style="background:${tint};color:${col}">◆</span>
+            <div>
+              <div class="merchant-rank-name">${escapeHtml(b.bucket)}</div>
+              <div class="merchant-rank-meta">${fmtINR(b.spend)} • ${b.count} txn(s)</div>
+            </div>
+          </div>
+          <div class="mini-ring" aria-hidden="true">
+            <svg width="40" height="40" viewBox="0 0 40 40">
+              <circle cx="20" cy="20" r="${r}" fill="none" stroke="#ECEEF5" stroke-width="3.5" />
+              <circle cx="20" cy="20" r="${r}" fill="none" stroke="${col}" stroke-width="3.5" stroke-linecap="round"
+                stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" />
+            </svg>
+            <span>${clamped}%</span>
+          </div>
         </div>
-        <div class="usage-track">
-          <div class="usage-fill" style="width:${Math.max(b.spend > 0 ? 4 : 0, b.pct)}%;background:${colorMap[b.tier] || "#94a3b8"}"></div>
-        </div>
-      </div>
-    `)
+      `;
+    })
     .join("");
 }
 
@@ -404,11 +433,15 @@ function renderTopMerchants(summary) {
     .map((m) => {
       const badgeCls = m.tier === "10pct" ? "tier-10" : m.tier === "base" ? "tier-base" : "tier-excl";
       const badgeText = m.tier === "10pct" ? "10%" : m.tier === "base" ? summary.basePctLabel : "0%";
+      const initial = escapeHtml((m.merchant || "?").trim().charAt(0).toUpperCase() || "?");
       return `
         <div class="merchant-rank-item">
           <div class="merchant-rank-left">
-            <div class="merchant-rank-name">${escapeHtml(m.merchant)}</div>
-            <div class="merchant-rank-meta">${m.count} txn(s) • MCC ${escapeHtml(m.mcc)} <span class="tier-badge ${badgeCls}">${badgeText}</span></div>
+            <div class="monogram-avatar">${initial}</div>
+            <div class="rank-text-col">
+              <div class="merchant-rank-name">${escapeHtml(m.merchant)}</div>
+              <div class="merchant-rank-meta">${m.count} txn(s) • MCC ${escapeHtml(m.mcc)} <span class="tier-badge ${badgeCls}">${badgeText}</span></div>
+            </div>
           </div>
           <div class="merchant-rank-right">
             <div style="font-weight:700;font-size:13px">${fmtINR(m.spend)}</div>
@@ -468,14 +501,18 @@ function renderTransactions(summary) {
       const badgeCls = tx.tier === "10pct" ? "tier-10" : tx.tier === "base" ? "tier-base" : "tier-excl";
       const badgeLabel = tx.tier === "10pct" ? "10% Valid" : tx.tier === "base" ? `${summary.basePctLabel} Base` : "0% Excluded";
       const mccPrefix = tx.mccInferred ? `Est. MCC ${tx.mcc}` : `MCC ${tx.mcc}`;
+      const initial = escapeHtml((tx.merchant || "?").trim().charAt(0).toUpperCase() || "?");
       return `
         <div class="tx-item-card" data-tx-id="${tx.id}">
           <div class="tx-item-left">
-            <div class="tx-item-title">
-              <span>${escapeHtml(tx.merchant)}</span>
-              <span class="tier-badge ${badgeCls}">${badgeLabel}</span>
+            <div class="monogram-avatar">${initial}</div>
+            <div class="rank-text-col">
+              <div class="tx-item-title">
+                <span>${escapeHtml(tx.merchant)}</span>
+                <span class="tier-badge ${badgeCls}">${badgeLabel}</span>
+              </div>
+              <div class="tx-item-sub">${escapeHtml(tx.txDate)} • ${escapeHtml(mccPrefix)} • ${escapeHtml(tx.reason)}</div>
             </div>
-            <div class="tx-item-sub">${escapeHtml(tx.txDate)} • ${escapeHtml(mccPrefix)} • ${escapeHtml(tx.reason)}</div>
           </div>
           <div class="tx-item-right">
             <div class="tx-amt">${fmtINR(tx.amount)}</div>
